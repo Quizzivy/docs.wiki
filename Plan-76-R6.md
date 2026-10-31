@@ -1,0 +1,1116 @@
+# R6 — Question types and scoring (v0.13.0)
+
+The deck draws question types the product does not have. Since the fourth export (2026-10-04)
+the Student page draws True / False / Not given, matching, a multiple choice capped at two picks
+and a word limit on the take-test screen (DG-60, DG-194). The import screen offers True / False /
+Not given. Since the 2026-10-04 export the builder draws the authoring side of Matching and an
+"Include “Not given”" switch on True / False (DG-113); R4 leaves both out. Grading scores
+essays on a band with rubric tiles. DG-60 names one canonical set and DG-61 an interim rubric
+model. After R6 the set is:
+
+- single choice
+- multiple choice, optionally "choose exactly N"
+- true / false
+- true / false / not given
+- fill in the blank
+- short answer, with an optional word limit
+- essay, scored on a band
+- matching
+- cloze groups (question groups; the engine shows a run of gap-bound members as one stop, T-D4.10)
+
+`true_false` stays. Production holds it and the deck's question editor draws it, although
+DG-60 leaves it out.
+
+The work runs through every high-risk area in AGENTS: `questions`, `test_versions`, the
+student projection, `attempts`, marking, grading, the engine and the importer. It is therefore
+one vertical track, ordered schema → contract → bank → snapshot → projection → marking →
+grading → result, with the screens after. Every server task on the track runs the five
+canaries on its branch point and on its last commit:
+
+- `server/internal/modules/tests/application/tests/publish_snapshot_test.go`
+- `web/tests/units/media/audio-player.test.tsx`
+- `server/internal/modules/attempts/application/tests/events_test.go`
+- `web/tests/units/api/client.refresh.test.ts`
+- `web/tests/integration/router-chunks.test.ts`
+
+Every change is additive: new enum values, nullable columns and new tables. R6 therefore has
+no contract step in R7. The release needs R4 (question `skill`, frozen on
+`test_version_questions`) and R3's engine, with its unknown-type block. Branch
+`work/redesign-r6` is cut from `develop`.
+
+**Deliverable:** every type in the canonical set is authored in the editor, the builder and
+question groups. Each is frozen at publish, delivered through a student-safe projection,
+auto-marked or hand-graded (bands and rubric criteria for essays), shown on the result with
+band, rubric, part and skill tiles, and mapped by the Word import where the deck says so.
+
+**Exit criteria:**
+
+- `publish_snapshot_test.go` and the other four canaries pass untouched.
+- A new live spec takes a paper of every type from authoring to result.
+- E2E 9 passes, extended to that paper and to the result-only keys.
+- The migrations pass goose up/down/up and are rehearsed on a Neon branch.
+- The engine's new types and the band result match the deck at the five widths.
+- The release ships to production as `v0.13.0`.
+
+**Decisions taken in this file, worth a second look.**
+
+- **True / false / not given is its own type, stored as three fixed options and answered like
+  a single choice.** `tfng` rows hold three `question_options` in fixed order (True, False, Not
+  given) with exactly one correct. Students answer with the existing `choice` shape, and
+  marking reuses the choice rule. The engine labels the options through `t()` by position, so
+  vi shows Vietnamese whatever text is stored. Options are never shuffled. No new answer shape
+  is needed, and an engine that predates R6 would at worst show the reload block. The deck's
+  builder (2026-10-04) draws it as the switch "Include “Not given”" on a True / False
+  question, while its import review lists the type on its own. Default: the stored type stays
+  `tfng`, and the switch is how the question editor chooses between `true_false` and `tfng`
+  (DG-113).
+- **"Choose exactly N" is `multiple_choice` with `selectCount`, marked per correct pick.** IELTS
+  counts each letter of a "Choose TWO" item, so the question scores
+  `points × correct picks ÷ N`. More than N picks scores 0; the engine prevents that, because
+  the (N+1)th pick replaces the oldest. A plain multiple choice keeps its all-or-nothing rule,
+  so existing questions do not change.
+- **The word limit is advice, never truncation.** `maxWords` applies to short answers. The
+  engine counts words live and flags "too many". The server stores whatever was typed, because
+  autosave must never lose text, and the grader sees the over-limit badge and the deck's "Word
+  limit exceeded" snippet. The penalty is the teacher's call.
+- **An essay's band is converted to points, and the band is stored beside them.** Essays score
+  3–9 in half steps, as the approved plan says. The deck's grading mock uses a nine-value set
+  from 3 to 8, and the design team is asked to redraw it.
+  - `manual_score = round(band × points ÷ 9, 2)`. An essay's default is 9 points, so points
+    equal the band.
+  - `final_score`, `finishGrading` and every points total are unchanged.
+  - `AttemptScore.band` is the essays' points-weighted mean band, rounded to 0.5, and appears
+    only when every scored question on the paper is a graded essay. A Writing Task 2 worth
+    twice the points counts twice.
+- **Rubric criteria are defined per question (DG-61, interim).** A question has up to six
+  criteria, frozen at publish. When criteria exist, the band is their mean rounded half up to
+  0.5: `floor(mean × 2 + 0.5) ÷ 2`, so 6.25 → 6.5 and 6.75 → 7.0. The editor offers an
+  "IELTS Writing" preset of four localised labels. Without criteria, the teacher sets the band
+  directly.
+- **Band keys are the digit for a whole band and Shift+digit for the half above.** Thirteen
+  values do not fit the deck's position keys 1…n. Digits 3–9 by `event.code` set that band,
+  and Shift adds 0.5. Each button shows its hint. Points questions keep position keys.
+- **Matching reuses `question_options` as its choice list and adds items.** The choices are
+  options, keyed with roman numerals as the builder draws them; the items carry letters. None
+  of the options is marked correct. Each item is a row keyed to one choice by a composite FK
+  `(question_id, correct_option_id)`, so a key cannot point into another question. The FK is
+  `NO ACTION`: it is checked at the end of the statement, so a purge that cascades to options
+  and items together passes, where `RESTRICT` would depend on the cascade order. Choices keep
+  their order, because authors refer to their keys. Marking is per item, like fill-in. The
+  duplicate path copies items, and R7's copy-on-write reuses that path. The deck's builder
+  (2026-10-04) stops both lists at ten. Default: the editor takes its layout and keeps this
+  file's bounds, 12 options and 20 items, until the design team confirms a limit (DG-113).
+- **The student projection is written out in full (T-R6.5) and holds only rules and labels.**
+  `selectCount` and `maxWords` are rules, like `caseSensitive`. Match items carry no answer
+  key (`correctOptionId`), only their label `key`, and
+  the rubric is not sent before submission. Correct matches, bands and criteria appear only
+  on the result, behind the review policy.
+- **Result tiles follow one rule, all behind `showScore`.** The first match wins:
+  - a single essay with criteria shows its criteria
+  - otherwise two or more parts show part tiles (R3)
+  - otherwise two or more skills show skill tiles, from R4's frozen `skill`
+  - otherwise there are no tiles
+
+  The deck's Result variant 2 ("Unit 3 · Grammar check") draws topic tiles (Present perfect
+  4/5, Past simple 4/5) on a one-part, one-skill paper. Topics have no model, so R6 does not
+  build that variant: the paper shows no tiles (open item, and a DG entry through T-R6.15).
+
+  When a paper's only hand-graded answer has a comment, the result shows it in the deck's
+  comment callout, as the deck's Writing Task 1 does. Otherwise comments stay on their items.
+- **True / false marking accepts the answer the engine actually sends.** The engine's `Choice`
+  renderer (`take-test/components/QuestionBody.tsx`) answers true / false with
+  `{type: "choice", optionIds: [id]}`. `gradeTrueFalse` in `attempts/domain/grading.go` once
+  read only `{value}`; it now reads `optionIds` too (`grading.go:100-110`), so the fix is made
+  and R6's grader keeps both shapes.
+- **The Word import maps TFNG, "Choose N" and word limits, and nothing else.** Matching stays
+  "Matching (not supported)", as the deck's import screen draws it. Essays are not recognised
+  (open item).
+
+---
+
+### T-R6.1a — Migrations: types, select count, word limit, essay sample answers
+**Depends on:** —
+**Touches:** `migrations/NNNNN_add_question_types.sql`, `migrations/NNNNN_add_question_select_count.sql`, `migrations/NNNNN_add_question_max_words.sql`, `migrations/NNNNN_allow_essay_sample_answer.sql`, `migrations/NNNNN_allow_fixed_order_for_tfng_and_matching.sql` (all new), `server/internal/platform/db/tests/{constraints,migrate,question_types_rollback}_test.go`, [`docs/plan/20-data-model.md`](Plan-20-Data-Model)
+**Size:** M
+**Done when:**
+- [x] `add_question_types` runs `ALTER TYPE app.question_type ADD VALUE IF NOT EXISTS` for
+      `'tfng'`, `'matching'` and `'essay'`, so the second up of up/down/up finds them present.
+      - No statement in the file uses the new values: a value added in a transaction cannot be
+        used before it commits, so every CHECK that names them is in a later file.
+      - Down raises if any `questions` or `test_version_questions` row uses a new value, and
+        otherwise leaves the three values in place. PostgreSQL cannot drop an enum value, and
+        rebuilding the type fails: every CHECK that compares `type` (00011's
+        `questions_sample_answer_only_short_answer`, and 00034's `questions_check` and
+        `test_version_questions_check` with `type <> 'fill_blank'`) is re-parsed during
+        `ALTER COLUMN … TYPE` and fails with `operator does not exist`. An unused value is
+        harmless, so this is still a working Down. It is a §12 deviation in
+        [`20-data-model.md`](Plan-20-Data-Model).
+- [x] `add_question_select_count` adds `select_count smallint` to `questions` and
+      `test_version_questions`, with
+      `CHECK (select_count IS NULL OR (type = 'multiple_choice' AND select_count BETWEEN 2 AND 7))`
+      added `NOT VALID` and validated in the same file. Seven is the 8-option maximum (DG-63)
+      minus one. Down refuses while a value exists, and otherwise drops both columns. Every
+      transactional R6 file except `00145` sets `lock_timeout` in its Up and its Down.
+- [x] `add_question_max_words` adds `max_words smallint` to both tables in the same pattern,
+      with `CHECK (max_words IS NULL OR (type = 'short_answer' AND max_words BETWEEN 1 AND 100))`.
+- [x] `allow_essay_sample_answer` replaces `questions_sample_answer_only_short_answer` with
+      `questions_sample_answer_only_written`
+      (`sample_answer IS NULL OR type IN ('short_answer', 'essay')`), added `NOT VALID` and
+      then validated. Down refuses while an essay has a sample answer, and otherwise restores
+      the original.
+- [x] `constraints_test.go` shows each CHECK firing: a `select_count` on a single choice,
+      `max_words` 0, and a sample answer on a tfng or matching question. A question inserted with the
+      v0.12.0 column list still inserts, which is the old binary's way.
+- [x] goose up/down/up passes in CI.
+- [x] [`20-data-model.md`](Plan-20-Data-Model) gains the R6 section for these columns, explaining why the values are
+      enum values rather than text and why populated tables get `NOT VALID` plus `VALIDATE`.
+      The §12 deviation entries go with it, including the enum Down that leaves the new values
+      in place.
+
+---
+
+### T-R6.1b — Migrations: rubric, matching and band grades
+**Depends on:** T-R6.1a
+**Touches:** `migrations/NNNNN_create_question_rubric_criteria.sql`, `migrations/NNNNN_index_question_options_identity.sql`, `migrations/NNNNN_create_question_match_items.sql`, `migrations/NNNNN_add_attempt_answer_bands.sql` (all new), `server/internal/platform/db/tests/{constraints,privileges,question_types_rollback}_test.go`, [`docs/plan/20-data-model.md`](Plan-20-Data-Model)
+**Size:** M
+**Done when:**
+- [x] `create_question_rubric_criteria` creates two tables. Down refuses while either holds a
+      criterion (QC-R6B-1), and otherwise drops both.
+      - `app.question_rubric_criteria (id uuid PK DEFAULT uuidv7(), question_id → questions ON DELETE CASCADE, ordinal smallint ≥ 0, label text 1..80)`,
+        with `UNIQUE (question_id, ordinal) DEFERRABLE INITIALLY IMMEDIATE`, the D-13 reorder
+        pattern.
+      - `app.test_version_rubric_criteria`, the same shape against `test_version_questions`,
+        with `REVOKE UPDATE … FROM quizzivy_app` for frozen rows, as `00039` does.
+- [x] `index_question_options_identity` is marked `-- +goose NO TRANSACTION`.
+      - It runs
+        `DROP INDEX CONCURRENTLY IF EXISTS` and then
+        `CREATE UNIQUE INDEX CONCURRENTLY question_options_question_id_id_key ON app.question_options (question_id, id)`,
+        and the same on `app.test_version_options (test_version_question_id, id)`.
+      - Both tables are populated, hence `CONCURRENTLY`. The existing unique key cannot serve
+        the FK, because an FK cannot reference a deferrable constraint. A non-partial unique
+        index can serve it directly, so the index is never attached as a constraint.
+      - Down is `DROP INDEX CONCURRENTLY IF EXISTS` for both.
+      - An interrupted build leaves an INVALID index, which the pre-drop removes when the file
+        is re-run; `IF NOT EXISTS` would keep it and skip the build (as `00133` and `00138` do).
+- [x] `create_question_match_items`:
+      - Its FKs reference `(question_id, id)` and `(test_version_question_id, id)`, backed by the
+        plain unique indexes from `index_question_options_identity`. Nothing is attached with
+        `ADD CONSTRAINT … UNIQUE USING INDEX`: that hands the index to the constraint, and
+        dropping the constraint would drop the index.
+      - It creates `app.question_match_items (id, question_id → questions ON DELETE CASCADE, ordinal, text 1..500, correct_option_id)`
+        with `FOREIGN KEY (question_id, correct_option_id) REFERENCES app.question_options (question_id, id) ON DELETE NO ACTION`,
+        `UNIQUE (question_id, ordinal) DEFERRABLE INITIALLY IMMEDIATE`, and an index on
+        `(question_id, correct_option_id)`.
+      - It creates `app.test_version_match_items` against the frozen tables, with
+        `REVOKE UPDATE`.
+      - It adds `match_allow_reuse boolean` to both question tables with
+        `CHECK ((type = 'matching') = (match_allow_reuse IS NOT NULL))`, `NOT VALID` then
+        validated, after backfilling `false` on any matching row written since `00145`.
+      - Down refuses while a matching question exists in either table, or any item does
+        (QC-R6B-1): without its items a published matching question can never be marked.
+        Otherwise it drops the tables and the columns. The indexes stay for the index file's Down.
+- [x] `add_attempt_answer_bands`:
+      - It adds `attempt_answers.band numeric(3,1)` with
+        `CHECK (band IS NULL OR (band BETWEEN 3 AND 9 AND band * 2 = trunc(band * 2)))` and
+        `CHECK (band IS NULL OR manual_score IS NOT NULL)`, both `NOT VALID` then validated.
+      - It creates
+        `app.attempt_answer_criteria (attempt_id, question_id, criterion_id → test_version_rubric_criteria RESTRICT, band numeric(3,1) NOT NULL, PRIMARY KEY (attempt_id, question_id, criterion_id), FOREIGN KEY (attempt_id, question_id) → attempt_answers ON DELETE CASCADE)`,
+        with the same step CHECK on `band` and a `(criterion_id)` index.
+        As built (00153, D-67), the criterion FK is composite, `(question_id, criterion_id) →
+        test_version_rubric_criteria (test_version_question_id, id)`, so a grade cannot name
+        another question's criterion, and the index is on `(question_id, criterion_id)`.
+      - The table is not append-only: regrading replaces rows. A grade write is not audited in R4
+        (last write wins, ledger T-11); whether regrading keeps a history in the audit log is an
+        open decision for the user (spec §13.4), so this task records only what it builds.
+      - Down refuses while any band exists.
+- [x] `constraints_test.go` covers each CHECK and FK: an item keyed to another question's option
+      fails, a band of 6.25 fails, and a band without `manual_score` fails.
+- [x] `privileges_test.go` asserts that the app role cannot UPDATE the two frozen tables.
+- [ ] goose up/down/up passes. The migrations are rehearsed on a Neon branch of production, and
+      the `CONCURRENTLY` and `VALIDATE` timings go in the PR.
+- [x] [`20-data-model.md`](Plan-20-Data-Model) gains these sections and their deviations: matching reuses options,
+      and bands are stored beside points.
+
+---
+
+### T-R6.2 — Contract for the new types
+**Depends on:** —
+**Touches:** `api/openapi.yaml`, `server/gen/openapi/`, `web/src/lib/api/schema.d.ts`, `web/tests/support/{fixtures,handlers}.ts`, the exhaustive type maps and switches in `web/src/features/{question-bank,tests,question-groups,imports,take-test,attempts,results}/` (a mechanical commit), `web/src/lib/i18n/locales/{vi,en}.json`, `web/tests/units/contract/openapi-contract.test.ts`
+**Size:** M
+**Done when:**
+- [x] `QuestionType` and `QuestionTypeFacets` gain `tfng`, `matching` and `essay`.
+- [x] Teacher shapes gain:
+      - `selectCount`, `maxWords` and `matchAllowReuse`
+      - `matchItems[] {id, ordinal, key, text, correctOptionId}`; the create and update
+        bodies name an item's choice by its index in `options` (`correctOption`), because a
+        choice created by the same write has no id yet
+      - `rubric[] {id, ordinal, label}`
+
+      These shapes are `AdminQuestion`, the create and update bodies, and the grading and
+      review rows. `sampleAnswer` is documented for short answer and essay.
+- [x] Student shapes follow T-R6.5's table exactly:
+      - `StudentQuestion` gains `selectCount`, `maxWords`, `matchAllowReuse` and
+        `matchItems[] {id, key, text}`, and a matching option gains `key` (D-063)
+      - `Answer` gains `MatchingAnswer {type: matching, pairs: {itemId: optionId}}`
+      - `ResultQuestion` gains `correctMatches` (only with `showCorrectAnswers`), `band` and
+        `criteria[] {id, label, band}` (only with `showScore`), and `skill`
+      - `AttemptScore` gains `band`
+- [x] Grade items for `gradeAttempt` and the by-question grade:
+      - `points` becomes optional; `band` is 3–9, `multipleOf: 0.5`; `criteria[]` is
+        `{criterionId, band}`
+      - the description states the handler rule the schema cannot express: an essay takes a
+        band or complete criteria, anything else takes points
+      - it lists the 422 codes
+      - `x-permission` stays `teaching.grading`
+- [x] `ImportDraftQuestion.type` gains `tfng`, and the draft gains `selectCount` and `maxWords`.
+- [x] No operation is added, and no `x-permission` changes.
+- [x] `make gen` is its own commit. A second, mechanical commit adds the new members to every
+      exhaustive switch and label map, with vi and en labels. Until T-R6.10 the engine routes
+      the new types to R3's reload block, and `pnpm typecheck` passes in this PR.
+- [x] `openapi-contract.test.ts`:
+      - every schema reachable from `/app/*` still lacks the four banned keys
+      - `StudentMatchItem` has no `correctOptionId`
+      - the session schemas carry none of `correctOptionIds`, `correctAnswers`,
+        `correctMatches`, `band` or `criteria`
+
+      MSW fixtures validate with ajv.
+
+---
+
+### T-R6.2b — Media in prompts and explanations: contract and storage (DG-109, R6-12)
+**Depends on:** T-R6.2
+**Touches:** `api/openapi.yaml`, `server/gen/`, `web/src/lib/api/schema.d.ts`, `api/testdata/question-media-v1.json` (new), `server/internal/shared/content/{content,validate,table,media,question}.go`, `server/internal/modules/questions/domain/content.go`, `server/internal/modules/questions/repositories/{store,media_references}.go`, `server/internal/modules/media/repositories/{references,group_references,retention}.go`, `migrations/00154_create_question_media_references.sql` (new), `web/src/components/shared/content/{questionContent,QuestionProse,RichBlankPrompt}.tsx`, the tests beside each
+**Size:** M
+
+The owner confirmed DG-109 on 2026-10-21 ("Yes: this adds tasks across every layer of R6, after
+the contract step"); the rulings are D-064. This task, T-R6.5b and T-R6.10b are the work. Every
+change is additive.
+
+**Done when:**
+- [x] The contract describes media as blocks of the document itself, never inside a table cell
+      or a list item, at most 8 per document (`x-media-blocks`, equal to
+      `content.MaxMediaBlocks`, tested on both sides):
+      - an image is `{type: image, assetId, alt}`, the shape group materials already use, with
+        `alt` 0 to 1000 characters; empty marks it decorative. No node carries a file name.
+        D-064 writes `mediaId`; D-065 rules the field is `assetId` because `ContentImage`
+        already names media that way and the renderer reads one shape. The alt bounds differ on
+        purpose (a material's image needs 1 to 1000), and the shared renderer draws an empty alt
+        as `alt=""`, announcing nothing
+      - a prompt's audio is the marker `{type: audio}`, at most one. It names no asset and
+        places the question's own audio (`mediaAssetId`, its `AudioPolicy`, DG-63's limits and
+        `attempt_audio_plays`, all unchanged)
+      - an explanation's audio is `{type: audio, assetId}`, played without a policy or a count
+      - explanations get their own schema, `QuestionExplanationContent`; `QuestionContent`
+        stays prose only, for group instructions
+- [x] The plain projection is defined once: an image projects to its alt, audio to nothing, and
+      a media block that projects to nothing adds no separator. `question-media-v1.json` holds
+      the cases; the Go parser reads it now and the web mirror reads it in T-R6.10b.
+- [x] `content.ParsePromptWithMedia` and `content.ParseExplanationWithMedia` implement the rules.
+      `Normalize`, `WithAssetIDs` and `WithGapIDs` validate a rewrite under the rules the
+      document was parsed with. Today's `ParseQuestionPrompt` and `ParseQuestion` are unchanged
+      and still refuse every media node, which a test pins.
+- [x] Every bank write refuses a media block with the bank's field error on `promptContent` or
+      `explanationContent` (D-064 ruling 7; the bank answers 400 `VALIDATION_FAILED` with field
+      details, which is what D-064's "422" means here), because today's parsers refuse every
+      media node; T-R6.3 owns that check's wording and T-R6.5b replaces it. AI generation and
+      the Word import emit no media and are unchanged.
+- [x] `00154` adds `app.question_media_references` and
+      `app.test_version_question_media_references`, each `(question, field, media asset, kind)`
+      with field `prompt` or `explanation`, a composite FK onto `media_assets (id, kind)`
+      `ON DELETE RESTRICT`, cascade from the question, an index on the asset, and
+      `REVOKE UPDATE` on the frozen table. Down refuses while a row exists. The release
+      checklist's Neon rehearsal includes it.
+- [x] `questions/repositories.WriteMediaReferences` makes a question's rows exactly what its
+      prose names, in the transaction that writes the content; the bank write calls it.
+- [x] The media readers treat a row like the question's attached media or a group's material:
+      "Used in" and the delete refusal (published versions, groups), the question count, the
+      unreferenced sweep, staff readability, and `ReachableByStudent`, which reaches frozen
+      `prompt` rows only. A test shows an explanation image unreachable during the attempt.
+- [x] The web client keeps refusing media in its guards and types its forms prose only
+      (`formProse`), so nothing it saves drops a stored media block.
+
+---
+
+### T-R6.3 — Question bank: validation and storage for every type
+**Depends on:** T-R6.1a, T-R6.1b, T-R6.2
+**Touches:** `server/internal/modules/questions/domain/{question,input,content,manager}.go`, `server/internal/modules/questions/repositories/{store,option_content,question_content,facets}.go`, `server/internal/modules/questions/application/command/{create,update,duplicate}.go`, `server/internal/modules/questions/http/{input,questions_handlers}.go`, `server/internal/modules/questions/domain/tests/{validate,cardinality}_test.go`, `server/internal/modules/questions/application/tests/{crud,children}_test.go`
+**Size:** L
+**Done when:**
+- [x] The domain accepts each type with its own fields and rejects every field that belongs to
+      another type. Errors use the existing field-error format.
+      - `tfng`: three options in fixed order, whose texts the server sets to True, False and
+        Not given; exactly one is correct.
+      - `multiple_choice` with `selectCount` N: 2 ≤ N ≤ options − 1, with exactly N correct.
+        Without `selectCount`, nothing changes.
+      - `short_answer`: `maxWords` is 1–100, or absent.
+      - `essay`: no options or blanks. Up to six rubric criteria with distinct labels, 1–80
+        characters, compared case-insensitively. A sample answer is allowed.
+      - `matching`:
+        - 2–12 choices; matching-headings lists run to about ten
+        - choices are options, none marked correct
+        - 2–20 items of 1–500 characters, each keyed to a choice of this question
+        - `matchAllowReuse` is required; without reuse, items ≤ choices and the keys are
+          distinct
+- [x] The store writes and reads match items and rubric criteria in the question's transaction.
+      It deletes orphaned items before the options they reference, because of the `NO ACTION`
+      FK. Reorders use the deferred ordinal constraints.
+- [x] Duplicating a question copies its match items, re-keyed to the copied options, and its
+      criteria. R7's copy-on-write reuses this path.
+- [x] Facets count the new types.
+- [x] Group members accept every new type. `LockForDraftUse` is unchanged, and
+      `TestLockForDraftUseSerialisesAgainstDelete` passes.
+- [x] Each rule has a unit test. Integration tests cover create, update, reorder and duplicate
+      for each type.
+
+**Done (R6-03):** #770 words the bank's field messages as vi/en pairs (D-009); the second PR adds
+the rules and the storage. A field of another type is refused by name (R6C-1), and an image or
+audio block in a prompt or an explanation is refused as `VALIDATION_FAILED` on that field, the
+bank's existing 400, until R6-13 (D-064). Group members of a tfng or matching question may keep
+`fixed` option order; an essay has none.
+
+---
+
+### T-R6.4 — Publish, draft from version, duplicate and preview
+**Depends on:** T-R6.3
+**Touches:** `server/internal/modules/tests/repositories/{publish_snapshot,publish_load,publish_publisher,version_draft,duplicate,duplicate_graph,preview}.go`, `server/internal/modules/tests/domain/{publish_validation,preview,diff}.go` (`diff.go` from R4), `server/internal/modules/tests/application/tests/publish_question_types_test.go` (new), and for `DiffField` (D-067) `api/openapi.yaml`, `server/gen/`, `web/src/lib/api/schema.d.ts` and the diff labels in `web/src/lib/i18n/locales/{vi,en}.json`
+**Size:** L
+**Done when:**
+- [x] `publish_snapshot_test.go` passes, untouched, before the first commit and after the last.
+- [x] Publishing freezes `select_count`, `max_words`, `match_allow_reuse`, match items (keyed to
+      the frozen options) and rubric criteria. `publish_question_types_test.go` edits every new
+      field of the bank question after publishing and shows that the version is unchanged.
+- [x] Publish validation refuses three cases, in the builder's existing problem format:
+      - a "Choose N" whose number of correct options differs from N
+      - a matching question with an unkeyed item
+      - a TFNG without exactly one correct option
+- [x] "Edit from this version" and test duplication copy the new fields and tables back into
+      drafts.
+- [x] R4's `domain/diff.go` compares the new fields (DG-66):
+      - a changed `selectCount`, `maxWords`, match item text, choice text or rubric label is a
+        `changed`
+      - a changed match key or correct option is an `answer`
+      - reordering alone is still not a change
+      - its unit tests gain a case for each
+- [x] The teacher preview returns the student projection from T-R6.5.
+- [x] `LockForVersionUse` is unchanged, and `TestLockForVersionUseSerialisesAgainstDelete`
+      passes.
+- [x] New versions are `group_v1`. `PresentVersion` still refuses a `section_v1` snapshot that
+      carries a fixed-order question (an existing guard).
+
+**Done (R6-04):** the draft loaders read `select_count`, `max_words`, `match_allow_reuse`, the
+match items (each keyed by its choice's position) and the rubric from the bank, the frozen
+tables and a group's members alike, so publish validation, the diff and every copy see them.
+Frozen option ids are minted before the copy so the items can name them. The refusals keep the
+contract's rules: a Choose N or TFNG with the wrong number of correct options, and an item keyed
+to no choice, are `choice_has_correct_option`, with a vi/en message that names the problem (an item by its
+key); any other new-field error is `question_valid`.
+`DiffField` gains (D-067) `items` (item texts in order), `rubric` (criterion labels in order) and
+`rules` (`selectCount`, `maxWords`, `matchAllowReuse`), an additive contract change; the choice
+each item is keyed to is part of `answer`. The preview carries the rules, the matching keys from
+`matchkey` and the items without their key.
+
+---
+
+### T-R6.5 — Student projection, dealing and autosave
+**Depends on:** T-R6.4
+**Touches:** `server/internal/modules/attempts/domain/{paper,deal}.go`, `server/internal/modules/attempts/repositories/{store,autosave}.go`, `server/internal/modules/attempts/http/attempts.go`, `server/internal/modules/attempts/application/tests/payload_test.go`, `server/internal/modules/attempts/domain/tests/{shuffle,delivery}_test.go`
+**Size:** M
+
+The projection. "Session" means `POST /app/assignments/{id}/attempts` and
+`GET /app/attempts/{id}`; "result" means `GET /app/attempts/{id}/result`.
+
+| Type | Session adds | Result adds, gated | Never under `/app/*` |
+|---|---|---|---|
+| every type | nothing beyond today's fields | today's fields and gates | `isCorrect`, `sampleAnswer`, `acceptedAnswers`; `transcript` on the session |
+| `tfng` | `options[] {id, text}` in fixed order | `correctOptionIds` (`showCorrectAnswers`) | a per-option key |
+| `multiple_choice` with N | `selectCount` | `correctOptionIds` (`showCorrectAnswers`) | — |
+| `short_answer` with a limit | `maxWords` | — | `sampleAnswer` |
+| `essay` | nothing | `band`, `criteria[] {id, label, band}` (`showScore`, once graded) | `sampleAnswer`; the rubric before submission |
+| `matching` | `options[] {id, key, text}` in fixed order, `matchItems[] {id, key, text}`, `matchAllowReuse` | `correctMatches[] {itemId, optionId}` (`showCorrectAnswers`) | an item's `correctOptionId` |
+
+**Done when:**
+- [x] The paper types in `attempts/domain/paper.go` gain only the session fields above.
+      `payload_test.go` reflects over them and fails on any field whose name contains
+      `Correct`, `Accepted`, `Sample`, `Transcript` or `Rubric`.
+- [x] `tfng` and `matching` are dealt with `FixedOptionOrder`, set in the question load beside
+      the group-bound case. Items keep their authored order, and the within-section shuffle is
+      unchanged: `shuffle_test.go` and `delivery_test.go` pass.
+- [x] Autosave keeps only answers that belong to the question:
+      - `pairs` keys must be the question's items, and values its options, the same check
+        `optionIds` gets today
+      - a `choice` answer with more picks than `selectCount` is stored, so nothing typed is
+        lost, and marked 0 (T-R6.6)
+- [x] The projection carries each matching item's and option's key, derived from the authored
+      order by `internal/shared/matchkey` (`key` beside `id` and `text`; choices i, ii, iii…,
+      items A, B, C…), so the engine draws one key style (DG-194, D-063). `payload_test.go`
+      still fails on any field whose name contains `Correct`, `Accepted`, `Sample`, `Transcript`
+      or `Rubric`: a key is a label, never an answer.
+- [x] `requires_manual` is true for `short_answer` and `essay`.
+- [x] `events_test.go` passes untouched.
+
+**Done (R6-04):** the paper reads `select_count`, `max_words` and `match_allow_reuse`, the
+matching items and the matchkey labels of items and choices, and deals `tfng` and `matching`
+with `FixedOptionOrder`. Autosave drops a `matching` answer on any other type and any pair whose
+item or choice is not the question's (QC-R6C-2), and stores a Choose N answer with too many picks
+as sent. The reflection test walks every type under `Session` and allows only
+`AudioPolicy.ShowTranscriptAfterSubmit`, a rule the student is told, which predates R6.
+
+---
+
+### T-R6.5b — Media in prompts and explanations: bank, freeze and projection (DG-109, R6-13)
+**Depends on:** T-R6.2b, T-R6.5
+**Touches:** `server/internal/modules/questions/domain/content.go`, `server/internal/modules/questions/repositories/{store,question_content}.go`, `server/internal/modules/media/repositories/replace.go`, `server/internal/modules/tests/repositories/{publish_snapshot,version_draft,duplicate_graph}.go`, `server/internal/modules/attempts/repositories/{store,result}.go`, the tests beside each
+**Size:** M
+**Done when:**
+- [x] The bank write accepts media (`ParsePromptWithMedia`, `ParseExplanationWithMedia`) and
+      drops T-R6.2b's refusal:
+      - every referenced id passes the check the question-media attach path makes today, in
+        the write's transaction, after `LockForVersionUse`; another teacher's id answers as a
+        missing one (`TestAnotherTeachersIdsAnswerAsMissingOnes`), and a kind that differs
+        from the block's is refused
+      - a prompt's audio marker needs the question's own audio, and the editor's move of that
+        audio is one write (D-064 ruling 3)
+      - preserving an omitted document parses it with the media rules (`composedProse`)
+- [x] Publish freezes the references into `test_version_question_media_references` beside the
+      content, locking each asset as it does question media. "Edit from this version" and
+      duplication copy them back, and `publish_snapshot_test.go` passes untouched.
+- [x] Replace repoints a live question's prose and its rows as it repoints a group's material
+      today, and leaves frozen rows alone.
+- [x] The session projection signs prompt media only. The result projection signs explanation
+      media only under the gate that shows explanations; a test reads the session and the
+      gated-off result and finds no explanation media id or URL.
+- [x] `payload_test.go` and `events_test.go` pass untouched.
+
+**Done (R6-13):** the bank checks each asset a prompt or explanation shows under its lock in the
+write's transaction (`questions/repositories.lockProseMedia` through the `MediaLocks` port); a group
+member's are authorized by the group write in the group's scope, as its materials are. The
+refusal is 400 `VALIDATION_FAILED` with details on `promptContent` or `explanationContent`, and a
+group answers it as a missing material file. A whitespace-only alt is refused (QC-R6D-2), and the
+isolation suite lost its four blind prose slots and now fails a blind slot whose own id no longer
+answers as a missing one (QC-R6D-4). The contract gains `StudentQuestion.promptAssets`, and
+`ResultQuestion.promptAssets` and `explanationAssets`; the teacher preview signs `promptAssets` as
+the paper does, and `AdminQuestion.contentAssets` and a stored group's `assets` sign the prose
+media for R6-14's editor. QC-R6D-3 (an off-contract media shape is refused by the request validator without
+`details`) stays the validator's existing behaviour, for R6-14's error mapping.
+
+---
+
+### T-R6.6 — Auto-marking
+**Depends on:** T-R6.5
+**Touches:** `server/internal/modules/attempts/domain/grading.go`, `server/internal/modules/attempts/repositories/submit.go`, `server/internal/modules/assignments/repositories/student.go` (the answered count from T-R3.4), `server/internal/modules/attempts/domain/tests/grading_autograde_test.go`, `server/internal/modules/assignments/repositories/tests/student_test.go`, `web/tests/units/take-test/answered.test.ts`
+**Size:** M
+**Done when:**
+- [x] `tfng` scores full points for the one correct option, otherwise 0.
+- [x] "Choose N" scores `points × correct picks ÷ N`, rounded to hundredths. More than N picks
+      scores 0. A plain `multiple_choice` keeps all-or-nothing.
+- [x] `matching` scores `points × correctly paired items ÷ items`, rounded to hundredths, as
+      fill-in does.
+- [x] `essay` requires manual grading. `short_answer` is unchanged.
+- [x] `true_false` accepts both the `choice` answer the engine sends (one option id, checked
+      against that option's key) and `{type: true_false, value}`, with a test for each shape.
+      Past attempts are an open item.
+- [x] The answered count on the student card counts a new question as answered when:
+      - "Choose N": exactly N picks
+      - matching: every item is paired
+      - essay: the text is non-blank
+
+      The shared case list gains these cases on both sides.
+- [x] Table tests cover every type with empty, wrong, partial, right and malformed answers.
+
+**Done (R6-04):** `gradeChooseN` and `gradeMatching` pay per correct pick and per paired item
+through one `share` rounding, which fill-in now uses too; `tfng` is a single choice. The shared
+answered rule (`internal/shared/answered`, and `answered.ts` on the web) needs exactly
+`selectCount` picks and every item paired with an option id; both sides gained the same cases.
+Autosave now also keeps only a matching answer on a matching question (QC-R6SP-1), and an essay
+is left for the teacher at submit (QC-R6SP-2).
+
+---
+
+### T-R6.7 — Manual grading with bands and rubrics
+**Depends on:** T-R6.6
+**Touches:** `server/internal/modules/attempts/domain/{grading,review}.go`, `server/internal/modules/attempts/repositories/{review_grade,review_byquestion,review_review}.go`, `server/internal/modules/attempts/application/command/grade.go`, the grading handlers in `server/internal/modules/attempts/http/`, `server/internal/modules/attempts/application/tests/{review_grade,review_byquestion}_test.go`
+**Size:** M
+**Done when:**
+- [x] An essay item takes either `band`, when its question has no criteria, or `criteria`
+      covering every criterion.
+      - With criteria, the band is `floor(mean × 2 + 0.5) ÷ 2` (DG-61 interim).
+      - `manual_score = round(band × points ÷ 9, 2)`.
+      - The band and the criteria rows are written in the grade's transaction.
+- [x] Anything else is refused with a 422: `GRADE_NEEDS_BAND` or `GRADE_CRITERIA_INCOMPLETE`
+      for an essay, and `GRADE_NEEDS_POINTS` or `GRADE_BAND_NOT_ALLOWED` for any other type.
+      T-R6.2 declares all four and already returns the last two, so this task adds only the
+      essay branch (D-063).
+- [x] Items for other types keep `points` ≤ the question's points, as today.
+- [x] The grade's audit entry records the band and criteria in its diff.
+- [x] `finishGrading` still sums `final_score`. `AttemptScore.band` is computed as the
+      decisions section says, wherever `AttemptScore` is built.
+- [x] Teacher review and by-question rows carry the band, criteria, rubric and `maxWords`. The
+      web counts words, and the server does not.
+- [x] Tests cover:
+      - band arithmetic at the half boundaries: 6.25 → 6.5, 6.75 → 7.0, 6.125 → 6.0
+      - incomplete criteria
+      - a re-grade that replaces criteria
+      - the points-weighted mean across two essays
+      - a mixed paper, which has no `band`
+
+**Done in T-R6.7a (R6-04):** the shape rule moved from the handler into `Reviews.Grade`, after
+the attempt is locked (QC-R6C-5), so a missing or live attempt answers 404 or 409 before any 422.
+A grade is refused, saving nothing, in this order: an answer removed under the retention policy
+(409), a mark that does not fit its type (422, in the order `GRADE_BAND_NOT_ALLOWED`,
+`GRADE_NEEDS_POINTS`, `GRADE_NEEDS_BAND`, `GRADE_CRITERIA_INCOMPLETE`), then off the paper,
+unanswered or above the ceiling (400). The band of a rubric is counted in half bands
+(`domain.Grading.BandOf`), and `manual_score` is converted in SQL as numeric. Until now no grade
+was audited: by D-069 a grade that changes a mark writes one `attempt.graded` row (new in the
+catalogue and both locale files) whose diff holds, per changed question, the `manualScore`,
+`band` and `criteria` that changed as `{old, new}`, never the comment; a grade that changes no
+mark writes none. The paper's band is one SQL rule, `internal/shared/bands.OfPaper`;
+the grade response carries it.
+
+**Done in T-R6.7b (R6-04):** the teacher review's `AttemptScore`, and the monitor row's, carry the
+paper's band from the same rule. The student's result and home cards are T-R6.8, behind
+`showScore`. Review answers and by-question rows carry `band` and `criteria` (in rubric order).
+Review, by-question and queue questions carry `selectCount`, `maxWords`, `matchAllowReuse`, the
+matching items with their keys and correct choice, matching choice keys, and an essay's `rubric`.
+A queued answer is ungraded by construction (`AwaitsGrade`), so a queue item never has a band.
+G-04's manual question list now includes essays.
+
+---
+
+### T-R6.8 — Result projection
+**Depends on:** T-R6.7
+**Touches:** `server/internal/modules/attempts/repositories/result.go`, `server/internal/modules/attempts/application/query/result.go`, `server/internal/modules/attempts/http/result.go`, `server/internal/modules/assignments/repositories/student.go`, R5's data-export writer, `server/internal/modules/attempts/application/tests/result_test.go`, R4's `result.ready` producer test (T-R4.10b)
+**Size:** M
+**Done when:**
+- [x] Gates on the result:
+      - `correctMatches` appears only with `showCorrectAnswers`
+      - `band` and `criteria` appear only with `showScore`, once graded
+      - `skill` comes from R4's frozen column under every policy
+
+      A gated-off field is absent, not null, as the endpoint does today.
+- [x] Home cards carry `score.band` under the same `showScore` rule.
+- [x] No notification stores the band. `result.ready` keeps carrying only the attempt id and the
+      title (T-R4.10b), and the web reads the band from the result query, which applies the
+      policy in force when it is read. R4's test that no `result.ready` row holds a score also
+      asserts that none holds a band.
+- [x] R5's data export writes `band` and the criteria for essays, formula-escaped like every
+      other cell.
+- [x] `result_test.go` tests every new field under each policy combination. When the score is
+      withheld, no band appears anywhere in the body.
+
+**Done (R6-04):** the result reads each new field gated in SQL, as the rest of the key is:
+`correctMatches` under `showCorrectAnswers`, and the band, the criteria (rubric order, with their
+labels) and the paper's `score.band` under the effective `showScore`. So a score withheld until
+close carries none of them. `skill` is read from the frozen column under every policy, and
+`matchItems` comes from the student paper. Home cards read the band from `shared/bands` beside the
+score they already gate. `answers.csv` gains `band` and `criteria` (`criterionId=band;…` in
+rubric order), which pass through the same formula escaping as every cell. The new tests are in
+`result_question_types_test.go` (eight policies, a mixed paper and an all-essay paper),
+`notify_ready_test.go` (no band in `result.ready`), the home-card band test and
+`exports/repositories/tests/source_bands_test.go`.
+
+---
+
+### T-R6.9a — Authoring: the question editor
+**Depends on:** T-R6.3
+**Touches:** `web/src/features/question-bank/components/{QuestionEditor,OptionsEditor,OptionField}.tsx`, `web/src/features/question-bank/components/{MatchingEditor,RubricEditor}.tsx` (new), `web/src/features/question-bank/questionSchema.ts`, locales, `web/tests/units/question-bank/{editor,structure-validation}.test.ts(x)`
+**Size:** L
+**Done when:**
+- [x] The type control offers Single choice, Multiple choice, True / False, Fill in the blank,
+      Short answer, Essay and Matching. True / False / Not given is not a separate entry: it is
+      the True / False block with "Include “Not given”" on, as the builder draws it (DG-113).
+      The builder's 2026-10-04 drawing gives the authoring side of that switch and of Matching.
+      "Choose N", the word limit, the essay and its rubric are still undrawn (DG-60), so they
+      are extrapolated from deck primitives and each new panel is listed for sign-off. The
+      blocks extend R4's answer areas ([`74-r4.md`](Plan-74-R4) T-R4.66), which the builder and the bank's
+      Question editor share.
+- [x] Multiple choice has "Students choose exactly [N]", off by default. When on, N is 2–7 and
+      the hint reads "tick N correct answers".
+- [x] True / False gains the switch "Include “Not given”", with the hint "· for IELTS-style
+      True / False / Not given". On, the question is stored as `tfng` and a third card, "Not given",
+      joins "True" and "False"; off, it is `true_false`. Turning it off while "Not given" is
+      the answer sets the answer to False, as drawn. The cards are labelled through `t()`.
+- [x] Short answer has an optional word limit of 1–100.
+- [x] Essay has:
+      - default points of 9
+      - the note "Graded by you on a 3–9 band"
+      - a sample answer
+      - rubric criteria: add, rename, reorder and remove, up to six, with the "IELTS Writing"
+        preset
+- [x] Matching follows the builder's drawing, two columns from 1100px of page width and one
+      below:
+      - "Items · what students match, with the correct option": rows with a letter, the text, a
+        select of the options ("Choose…", then i, ii, iii …) and "Remove item"; "Add item";
+        2–20 items. An item with no option chosen has the danger border
+      - "Options · the list students choose from": rows with a roman numeral (i to xii; the
+        deck's list stops at x), the text, the tag
+        "Extra" on an option no item uses (its title is the deck's), and "Remove option"; "Add
+        option"; 2–12 options. Removing an option unsets the items that used it
+      - the toasts name this file's bounds, "Up to 20 items" and "Up to 12 options", not the
+        deck's ten and ten (DG-113)
+      - the switch "Each choice can be used more than once", which the deck does not draw,
+        listed for sign-off
+      - the grading note "Marked automatically when the student submits. Each item scores its
+        share of the points."
+- [x] Validation messages follow the deck's order and style. The zod schema keeps its
+      `Expect<Equal<…>>` assertion against the generated request type.
+- [x] Switching type keeps what still applies and drops the rest. Loading, error and dirty
+      states are unchanged. The PR lists the vi and en keys.
+
+---
+
+### T-R6.9b — Authoring: builder, groups and the bank list
+**Depends on:** T-R6.9a
+**Touches:** `web/src/features/tests/pages/teacher/TestBuilderPage.tsx`, `web/src/features/tests/components/{OutlineTree,OutlineGroupRow,StudentPreview,QuestionPickerDialog}.tsx`, `web/src/features/tests/publishProblem.ts`, `web/src/features/question-groups/{model.ts,components/GroupComposer.tsx}`, `web/src/features/question-bank/pages/teacher/QuestionBankPage.tsx`, locales, `web/tests/units/tests/outline.test.ts`, `web/tests/integration/builder-question-switch.test.tsx`, `web/tests/units/builder/autosave-unmount.test.tsx`
+**Size:** M
+**Done when:**
+- [x] The builder's type menu and outline icons cover the whole set. The menu gains "Matching"
+      (`arrow-left-right`) and "Essay" beside R4's five entries, whose icons are the deck's
+      ([`74-r4.md`](Plan-74-R4) T-R4.31b); an icon the deck does not give comes from `lib/icons.ts`. The
+      outline warns "No correct answer set" for an unkeyed matching question or "Choose N".
+- [x] `publishProblem.ts` has builder messages for T-R6.4's publish refusals.
+- [x] The group composer offers the new types as members.
+- [x] The bank's type filter and counts include the new types.
+- [x] The preview-mode engine (T-D4.16) renders the new types.
+- [x] `autosave-unmount.test.tsx` passes. Autosave still flushes on unmount and before publish.
+
+---
+
+### T-R6.10 — Engine: the new types
+**Depends on:** T-R6.5, R3's engine
+**Touches:** `web/src/features/take-test/components/QuestionBody.tsx`, `web/src/features/take-test/components/{MatchingBody,EssayBody}.tsx` (new), `web/src/features/take-test/{answered,draft}.ts`, `web/src/lib/words.ts` (new), locales, `web/tests/units/take-test/{renderers,answered,draft,draft-compat,keyboard}.test.ts(x)`, `web/tests/units/lib/words.test.ts` (new)
+**Size:** L
+**Done when:**
+- [x] The five canaries and the take-test, integrity and media suites pass before and after,
+      with both runs in the PR.
+- [x] TFNG shows its three options in fixed order, labelled from `t()` by position, with the
+      type label "True / False / Not given".
+- [x] "Choose N":
+      - the type label stays "Multiple choice"; the hint line reads "Choose two answers.", with
+        the number in words in both locales; one pick of two is "Partly" in the rail and the
+        sheet (`progress`, T-D4.4)
+      - square markers
+      - the (N+1)th pick replaces the oldest; `optionIds` keeps pick order, so the oldest is
+        still known after a reload
+- [x] Word limit:
+      - "2 of 3 words" under the input, then "· too many" in danger past the limit
+      - typing is never blocked
+      - `lib/words.ts` counts whitespace-separated tokens, counting a hyphenated word or a
+        number once, and the grading screen uses the same function
+- [x] Essay: a textarea that starts at twelve lines and grows, a live word count, paste blocked
+      when the policy blocks it, and the same autosave as a short answer.
+- [x] Matching:
+      - one card per item (1.5px border, primary once matched, radius 11) with its key, its text
+        and a radiogroup of chips, one per option key (38 by 38px from 1024, 44px below it,
+        radius 9); a chip used by another item fades its colours (not its opacity, R6-00), choosing
+        it moves it, and tapping the chosen chip clears it; above the cards "{k} of {n} matched";
+        when the options have text, a card lists the options once, each with the item that uses
+        it, in a 220px column when the question has no shared content and the engine is at least
+        1000 wide, and stacked above the items otherwise (deck s9 q31); keys are shown as
+        authored (DG-194); a matching is one question, one number and one square, "Partly" until
+        every item is matched
+      - without reuse, a choice used on another item shows where, and choosing it moves it
+      - keyboard-operable, with 44px targets on phones
+- [x] `answered.ts` follows T-R6.6's rules.
+- [x] The draft schema:
+      - gains `matching`
+      - parses entry by entry, so one unreadable entry is dropped rather than clearing the
+        whole draft
+      - still restores a v0.9.0-format draft (`draft-compat.test.ts`)
+- [x] Larger text applies to the new types. The reload block now covers only types this build
+      does not know.
+- [ ] TFNG, the two-pick multiple choice, the word counter and matching are compared with the
+      deck's papers s1, s2 and s9. The essay frame is listed for DG-80 and DG-60.
+- [x] `progress()` (T-D4.4) follows T-R6.6's rules for the new types; the Submit dialog's sentence
+      becomes the deck's "Unanswered gaps, matches and questions score zero." once matching
+      exists.
+
+**Done (R6-08a):** the choice kind takes `tfng` (labels `trueFalse.true`, `.false`, `.notGiven` by
+position, also in a cloze gap's chip) and `essay` is its own kind (`EssayBody`). "Choose N" and the
+keyboard share `choice.ts`'s `chooseOption`; the hint writes two to eleven in words and a larger N
+as a numeral. `WordCount` draws the count, and the limit line is danger as a whole, as the deck
+colours it. `progress()` is partly for a "Choose N" with picks other than N, so more than N (only
+an old save can hold that) is partly too, never full. The Submit dialog's sentence is the deck's for
+every paper. The vi short-answer label stays for R6-05's one-commit rename (D-066).
+
+**Done (R6-08b):** `MatchingBody` draws the cards and the options card. A chip held by another item
+fades its colours (`text-muted-fg`, which keeps 4.5:1, and `border-border/50`) rather than the
+element's opacity, so its focus ring stays full strength (D-029); its name and tooltip say which
+item holds it, and taking it from another item is announced ("ii moved from A"). The chips
+of a card are one tab stop: the arrows, Home and End move focus without choosing, and Space or
+Enter chooses, so walking a row never takes a chip from another item. The options card has a
+visible "Options" title row and lists the holders' keys; it shows whenever the options have text,
+beside the items from 1000 wide with no shared content and stacked above them otherwise
+(QC-R6TM-1). Chips and option rows are 14px as in the deck. The reload block now covers only types this build does not
+know. With #780's QC: a word-limited short answer prints the deck's rule line ("Write NO MORE
+THAN THREE WORDS.", "Write ONE WORD.") under its prompt (R6TT-1); TFNG's columns are chosen from the
+translated labels (R6TT-2); the editor's word count uses `lib/words.ts` too (R6TT-3); and the
+engine's written fields fade their colours when locked, not their opacity (R6TT-6).
+
+---
+
+### T-R6.10b — Media in prompts and explanations: editor, engine and result (DG-109, R6-14)
+**Depends on:** T-R6.5b, T-R6.9a, T-R6.10
+**Touches:** `web/src/components/shared/content/{questionContent,validation,plainText,ContentView}.ts(x)`, `web/src/components/shared/content/editor/`, `web/src/features/question-bank/components/`, `web/src/features/take-test/components/QuestionBody.tsx`, `web/src/features/results/components/ReviewItem.tsx`, locales, the tests beside each
+**Size:** L
+**Done when:**
+- [x] The editor's "Image" and "Audio" buttons, as the 2026-10-04 editor draws them: upload,
+      Choose from Media, paste and drop. Alt text is asked for and never filled from the file
+      name. "Audio" in a prompt sets the question's audio and places the marker; where the
+      question already has audio it moves that marker instead of adding a second.
+- [x] The client guards accept the media rules and the plain projection reads
+      `question-media-v1.json`, so the companion text the editor sends equals the server's.
+- [x] The engine draws prompt media in place, the marker as today's question audio player with
+      its policy and count; the result draws explanation media when explanations show.
+- [x] The engine and result match the deck at the five widths, in vi and en, and the audio
+      canary passes untouched.
+
+---
+
+### T-R6.11 — Grading: score sets, bands and rubrics
+**Depends on:** T-R6.7
+**Touches:** `web/src/features/attempts/pages/teacher/{GradingPage,AttemptReviewPage}.tsx` (R4), `web/src/features/attempts/components/{GradingCard,AnswerReview,AttemptSheet}.tsx`, `web/src/features/attempts/components/BandScale.tsx` (new), the Students tab of `web/src/features/assignments/pages/teacher/AssignmentDetailPage.tsx` (R4), locales, `web/tests/units/attempts/{grading,papers}.test.tsx`, `web/tests/units/assignments/detail.test.tsx`
+**Size:** M
+**Done when:**
+- [x] Points questions keep R4's score buttons (74-r4.md): 0 to the maximum in 0.5 steps with
+      position keys when that is nine values or fewer, a number field otherwise. Nothing
+      changes for them.
+- [x] Essays replace those buttons with a 3–9 half-step scale. With criteria there is one scale per criterion, and
+      the derived band updates live.
+- [x] Keys apply to the focused scale: a digit 3–9 sets that band, and Shift+digit sets the half
+      above. Each button shows its key hint.
+- [x] A short answer over its limit shows the badge "Over the word limit (5 of 3)", from
+      `lib/words.ts`, next to the deck's "Word limit exceeded" snippet.
+- [x] Review shows:
+      - TFNG with its labels
+      - "Choose N" with the picks against the key
+      - matching with the pairs against the key
+      - essays with the text, word count, band and criteria
+- [x] Rosters and the attempt sheet show "6.0 band" where `score.band` is present.
+- [x] 422 grade errors render as field messages. "Save & next" stays disabled until every
+      criterion is set.
+
+**Done in T-R6.11a (R6-07):** the grading queue's card. An essay is marked on `BandScale`, one scale
+without a rubric and one per criterion with the overall band derived live (`lib/bands.ts` mirrors
+`shared/bands`). Keys follow the focused scale; with no scale focused they set the first criterion
+without a band, and a key on a criterion moves focus to the next. A complete mark saves at once, as
+a score button does; a partial rubric stays in the draft and counts as an unsaved score. The paper
+review, G-04 and the remaining review and roster items are T-R6.11b and T-R6.11c.
+
+**Done in T-R6.11b (R6-07):** the paper review's card and G-04 mark essays on the same scales, and
+"Save & next" there looks paused (`aria-disabled`, as R6-00) until the mark is complete, saying what
+is missing when pressed; the queue's button does the same. From QC on #787: leaving with a part-marked rubric anywhere in the queue asks, and offers "Leave
+without saving"; a refused mark counts as unsaved; a 422 message is scrolled into view; a band
+given while a save is in flight waits and the last one is saved; `pointsOfBand` rounds half-cent
+ties up as `round(numeric, 2)` does.
+
+**Done in T-R6.11c (R6-07):** review shows TFNG by position in the reader's language, Choose N's
+picks against the key, matching pairs against the key, an essay's word count, band and criteria,
+and the over-limit badge on a short answer; the monitor roster, the attempt sheet and the review
+header write "6.0 band" where `score.band` is present. From QC on #790: dropping part-marked bands
+on leave still saves the open answer's comment and score, and G-04's essay Save looks paused
+(`aria-disabled`) and says what is missing.
+
+---
+
+### T-R6.12 — Result: band, rubric, part and skill tiles
+**Depends on:** T-R6.8, T-R6.10
+**Touches:** `web/src/features/results/pages/ResultPage.tsx`, `web/src/features/results/components/{ScoreRing,ResultTiles,ReviewItem}.tsx`, `web/src/features/assignments/components/RecentResults.tsx`, locales, `web/tests/units/results/result.test.tsx`, `web/tests/units/student/home.test.tsx`
+**Size:** M
+**Done when:**
+- [x] With `score.band`, the ring reads "6.0 · band" and the sentence names the grader. Recent
+      results on Home show the band. Built per D-072: "Graded by {name}." and the callout titled
+      with the name when `score.gradedBy` is sent, else "Graded by your teacher." and "Teacher's
+      comment"; no avatar.
+- [x] Tiles follow the rule in the decisions section. A single essay with criteria shows its
+      criteria bands, as the deck's Task achievement, Coherence, Vocabulary and Grammar tiles
+      do. Pending answers keep R3's summary tiles.
+- [x] The deck's Result variant 2 topic tiles are not built: a one-part, one-skill paper shows
+      no tiles, and the PR lists the variant as a known difference from the deck.
+- [x] When the paper's only hand-graded answer has a comment, the comment callout shows it.
+      Otherwise comments stay on their items.
+- [x] Each new type has a review item, and correctness shows only with `showCorrectAnswers`.
+- [x] Compared with the deck's "Hand-graded band" variant at the five widths, light and dark.
+
+---
+
+### T-R6.13 — Word import: type mapping
+**Depends on:** T-R6.3
+**Touches:** `server/internal/modules/imports/domain/recognition/{tasks,build,exam,keys}.go`, `server/internal/modules/imports/domain/{draft,drafts}.go`, `server/internal/modules/imports/application/command/commit.go`, `server/internal/modules/imports/domain/recognition/tests/`, `web/src/features/imports/components/review/QuestionEditor.tsx`, `web/src/features/imports/draft.ts`, locales, `web/tests/units/imports/{draft,review-workspace}.test.ts(x)`
+**Size:** L
+**Done when:**
+- [x] A section whose instruction names TRUE / FALSE / NOT GIVEN produces `tfng` questions.
+      The instruction may also read T / F / NG, or the Vietnamese "đúng / sai / không có thông
+      tin".
+      - The key comes from the answer key's TRUE / FALSE / NOT GIVEN or T / F / NG.
+      - A key outside those three is a finding.
+      - Pasted text maps the same way (R4's text source, [`74-r4.md`](Plan-74-R4) T-R4.55 and T-R4.56): a part
+        whose instruction reads "True, False or Not given", with "Answer: Not given" under a
+        question, gives a `tfng` question and its key, where R4 leaves a short answer for the
+        teacher to fix. If the mapping moves a count for any pasted text, R4's shared fixture
+        `api/fixtures/pasted-text-counts.json` gains the case and the browser's quick count
+        changes in the same PR.
+      - A section whose instruction does not name the three values is also `tfng` when its keys
+        say so (D-068): every option-less question in it is keyed and has no gap, every key is
+        TRUE / FALSE / NOT GIVEN (or T / F / NG), and all three appear. Otherwise its types stay
+        as before, so a section keyed only T and F stays `true_false`, and one keyed YES / NO /
+        NOT GIVEN stays short answer.
+- [x] "Choose TWO letters" on a multiple choice produces `selectCount`, with the number as a
+      word (ONE–FIVE) or a digit. A key with a different number of letters is a finding.
+- [x] "NO MORE THAN n WORDS" and "ONE WORD ONLY" on a short answer produce `maxWords`. On a
+      fill-in, they stay instruction text.
+- [x] Matching stays "Matching (not supported)" with the deck's exclude finding. Essays are not
+      recognised (open item).
+- [x] The review editor's type select gains "True / False / Not given", with "Choose N" and
+      word-limit fields. The draft JSON gains them additively.
+- [x] Commit writes the new fields. Recognition tests cover each form of instruction, using
+      fixtures written for the test; the real corpus stays out of the repo.
+- [x] Layout (R6-15, QC-R6IMP-2/3/11). A soft line break (Shift+Enter) inside an instruction
+      or heading that has not ended its sentence joins the line it breaks, unless the tail opens
+      a question, an option, a section, a key or an upper-case passage title. A question-range
+      heading ("Questions 1-4", "Câu 1-2") opens a group that holds the questions it names: the
+      heading, the instruction lines under it and the IELTS answer legend ("Do the following
+      statements…", "In boxes 1-4…, write", "TRUE if…") form the group's instruction, so it
+      reaches every question in it. Any other paragraph (a passage) ends the instruction, with or
+      without a final full stop. The heading is never the paper's title; straight above a section
+      heading it joins that section. When parts are inferred from instructions, a grouped question belongs to its
+      inferred part, so the part's instruction and key-only rules apply to it.
+- [x] Instruction grammar (R6-17, QC-R6LAY-5/7–15, QC-R6GRM-1/3/4). Under a heading that already
+      has its instruction, a later imperative-led line is read by its grammar: it is the passage
+      when its first sentence is a statement ("Use of…", "Mark Twain once…", "Make no mistake",
+      "… and you will see", a Vietnamese "là"/"giúp"/"khiến"/"ngày càng" predicate) and names no
+      answer format. Everywhere else an imperative line is an instruction. There is no task-word
+      list and no length limit. Lines broken over hard breaks rejoin when the next line opens with
+      a preposition or completes the answer format the line began.
+- [x] Grammar limit (D-073, QC-R6GRM-2). Grammar cannot tell a passage that opens with a real
+      command ("Choose your words carefully, the old saying goes…") from an instruction, so such a
+      passage stays in the instruction. When a heading's instruction took a sentence of five words
+      or more after its first line, naming no answer format, and its questions follow with no
+      passage, the section carries one informational `PASSAGE_IN_INSTRUCTION` finding ("If part of
+      this instruction is passage text, move it into the section's passage."). The same applies under a
+      Roman heading that is itself an instruction (an answer format, or, once a score in brackets at
+      either end and a label before a colon or dash are set aside, a command of four words or more, or
+      eight or more when it is all in capitals, with or without a final stop: "I. Choose the best answer
+      to complete each sentence (1.0 point)"), but not to the first line under a Roman title such as
+      "I. GRAMMAR", "I. ĐỌC HIỂU:", "I. USE OF ENGLISH." or "I. Use of English (2,0 điểm)."
+      (QC-R6GRM-9, QC-R6GRM-14, QC-R6GRM-17, QC-R6GRM-19, QC-R6GRM-22, QC-R6GRM-23).
+- [x] Vietnamese true / false key (QC-R6GRM-24). A question typed true / false reads the key letters
+      "Đ" and "S" as True and False ("Đúng (Đ) hay Sai (S)", key "1. Đ 2. S"). Elsewhere "S" keeps its
+      plain meaning (an option "S", a short answer).
+- [x] Ambiguity rule (D-075, QC-R6GRM-10/13). A Vietnamese line whose "là"/"giúp"/"khiến"/"ngày càng"
+      comes after a joining "và"/"rồi" is either a second command ("Đọc đoạn văn và chọn những câu là ý
+      chính") or a passage with a compound subject ("Viết nhật ký và đọc sách là…"). It stays the
+      instruction in every layout, never moves silently into the passage, and carries the same
+      informational `PASSAGE_IN_INSTRUCTION` finding whether a passage follows or not. A line that names
+      an answer format ("… là Đúng (T) hay Sai (F)") is not ambiguous (QC-R6GRM-20). After an instruction with
+      nothing under it yet (no questions, no passage), such a line joins that instruction instead of
+      opening a group of its own, so nothing is left unassigned and the questions keep the instruction's
+      format ("Chọn Đúng, Sai hoặc Không có thông tin" stays tfng); the pointer stays on the line
+      (D-076, QC-R6GRM-18). No layout reaches `ready` with a line in a place the importer was unsure of
+      unless the pointer is on that line. A plain statement after an open instruction still opens the
+      passage.
+
+---
+
+### T-R6.14 — Seed and live E2E
+**Depends on:** T-R6.10 … T-R6.13
+**Touches:** `seed/NN-dev-question-types.sql` (new, development only, numbered at merge), `seed/99-assert.sql`, [`seed/README.md`](Code-Seed), `web/tests/e2e/{author-and-publish,payload-leak}.live.spec.ts`, `web/tests/e2e/question-types.live.spec.ts` (new), `web/tests/e2e/support/live.ts`
+**Size:** M
+**Done when:**
+- [x] The dev seed gains a published paper in two parts with one question of every type, a
+      reading-passage group, and an essay with four criteria. Seed data never goes in a
+      migration.
+      - Seeds load in lexical order, so the file takes the next free number at merge, one
+        number per file in merge order, as every release from R2 does. It follows the earlier
+        seeds whose teachers, classes and students it uses (at least R2's access and classroom
+        seeds), and its header names them.
+      - `99-assert.sql` also refuses a frozen row that breaks a T-R6.4 publish rule, since a
+        seed that writes version rows directly skips publish validation. `README.md` lists the
+        file.
+- [x] E2E 1 authors one question of every type through the editor and publishes the test.
+- [x] `question-types.live.spec.ts` runs a paper from start to result:
+      - a student answers every type, with "Choose two" replacing its oldest pick and a word
+        limit exceeded, then submits
+      - the auto-marks match T-R6.6
+      - a teacher grades the essay by criteria
+      - the result shows the band and the tiles
+
+      It is a live spec because marking and the projection are server behaviour meeting the
+      engine.
+- [x] E2E 9 runs against the every-type paper:
+      - the session payload carries none of the four banned keys, nor `correctOptionIds`,
+        `correctAnswers`, `correctMatches`, `correctOptionId`, `band` or `criteria`
+      - a second case reads the result with `showCorrectAnswers` and `showScore` off and finds
+        none of them
+- [x] `pnpm e2e:live` passes E2E 1, 2 and 5–9 and the new spec.
+
+---
+
+### T-R6.15 — Docs
+**Depends on:** T-R6.14
+**Touches:** [`docs/quizzivy-spec-v0.3.md`](Spec-v0-3) (§7, §13, §15; version bumped per §18), [`docs/plan/20-data-model.md`](Plan-20-Data-Model), [`AGENTS.md`](Agent-Working-Rules), [`docs/design/gaps.md`](Design-Gaps)
+**Size:** S
+**Done when:**
+- [x] Spec §7 defines each type with its answer shape, marking rule and the band rule. §13
+      lists the new tables and columns, and §15 the contract. The "Availability: R6" markers go,
+      and the version is bumped (by the release PR, per §18:
+      the task PR adds its "Changes pending" bullets).
+- [x] [`20-data-model.md`](Plan-20-Data-Model) is complete for R6, with its deviations.
+- [x] AGENTS.md's student-payload rule adds that the session payload never carries the
+      result-only keys (`correct*`, `band`, `criteria`). No other rule changes.
+- [x] [`gaps.md`](Design-Gaps) notes, under DG-60 and DG-61, what was built in the meantime.
+- [x] [`gaps.md`](Design-Gaps) holds a DG entry for each design request this release makes, added here unless
+      it is already there:
+      - the essay grading scale: the deck draws 3–8 in nine values, and R6 builds 3–9 in half
+        steps
+      - "Topic tiles have no model": Result variant 2's topic tiles, with the proposed interim
+        rule from the open items
+
+---
+
+### T-R6.16 — AI assistant for the new types (DG-202, D-070, R6-16)
+**Depends on:** T-R6.3, T-R6.9a (the Generate panel half), T-R6.11 (the grading card)
+**Touches:** `api/openapi.yaml` (`AiQuestionType`, `AiFix`, `AiFixPayload`, `AiScoreSuggestion`),
+`server/internal/modules/ai/` (prompts, `query/{generate,score}.go`, `http/ai.go`),
+`server/internal/core/adapters/ai_reads.go`, `web/src/features/question-bank/aiDrafts.ts`,
+`web/src/features/attempts/{essayMark.ts,components/AiScoreBox.tsx}`,
+`web/src/features/attempts/pages/teacher/{GradingPage.tsx,useGradingQueue.ts}`,
+`web/src/features/ai/kinds/generate.ts`, locales, the tests beside each
+**Size:** M
+**Moved here by D-070** from T-R6.10 ("The AI's Generate offers 'True / False / Not given' and its
+Check applies 'Change to Not given' and 'Add word limit' once the types exist") and T-R6.11 ("D4's
+'Suggest a score' takes the band form: the four criteria as reasons and the band as the score").
+Scope is DG-202's list only: no generation of matching or essay, and no media (D-064).
+**Done when:**
+- [x] The AI canaries and the five canaries pass before and after, with both runs in the PR;
+      every call stays one call inside its feature's ceiling and the 60-second provider budget
+      (memory `ai-provider-call-time-budget`); the mock-provider tests cover each new kind.
+- [x] The contract change is additive and `make gen` is its own commit: `AiQuestionType` gains
+      `tfng`; `AiFix.kind` gains `tfng_answer` and `word_limit`, and `AiFixPayload` gains
+      `maxWords`; `AiScoreSuggestion` gains an essay's `band` and, with a rubric, `criteria`.
+- [x] Generate writes True / False / Not given from a passage: three options in their fixed
+      order and one key. A standalone request that names it is refused on `types`, since "Not
+      given" means the text does not say.
+- [x] Check reads a short answer's word limit and offers two real fixes, written by the caller
+      through `updateQuestion`: "Change to Not given" (`tfng_answer`, the option that becomes the
+      tfng key) and "Add word limit" (`word_limit`, a short answer's `maxWords`, with the rule the
+      engine prints as `text`). A fix that does not fit its question stays advice, and
+      `option_text` never rewrites a tfng label.
+- [x] "Suggest a score" takes an essay: a band on the 3–9 half-step scale, and with a rubric one
+      band and one reason line per criterion ("Task achievement: …"), the band derived as
+      grading derives it and the score `round(band × points ÷ 9, 2)`. Criterion ids never reach
+      the prompt. On the grading card "Use score and comment" fills the scales and the comment
+      without a write, and Save & next writes them, as a short answer's fill does.
+- [x] The builder's Check applies both new fixes to a standalone question and to a group member.
+- [x] Generate's type chips offer "True / False / Not given" from a passage, not for a standalone
+      run or a standalone row of the whole-test plan (after T-R6.9a). A chosen chip stays chosen
+      when the run turns standalone but is left out of its request, and a standalone run whose
+      only type is tfng asks for another.
+- [ ] The grading card's box and Generate's tfng chip are compared with the deck at the five
+      widths in vi and en.
+
+---
+
+## Release checklist
+
+- [ ] Every task is ticked on `work/redesign-r6`. `develop` is merged into it, and verification
+      is re-run after that merge.
+- [x] Every CI step runs locally, in order, judged by exit code (70 §8.1):
+      - `make lint`, `make gen-check`
+      - `make test-api` (after `docker compose up -d db minio`), and goose up/down/up
+      - `pnpm lint`, `pnpm typecheck`, `pnpm format:check`
+      - `pnpm test:unit`, `pnpm test:integration`, `pnpm build`
+      - `pnpm e2e`, `pnpm e2e:content`
+      - `pnpm e2e:live`, required because take-test and imports changed
+      - `node scripts/check-design-deck.mjs`
+- [x] The five canaries pass, and their files are untouched against `develop`.
+- [x] Security: the isolation suite passes, E2E 9 passes as extended, and no public operation
+      was added.
+- [ ] All ten migrations (00145 to 00154) are rehearsed on a Neon branch of production, including the enum
+      additions, the two `CONCURRENTLY` indexes and each `VALIDATE`. Timings go in the release
+      PR.
+- [ ] The deploy window is outside exam windows (query production assignments) and outside
+      import hours. The worker and the API run the same binary, so an import in review during
+      the switch is read by one version or the other, never both.
+- [ ] Deploy and smoke:
+      - Thuong's go, then `release/0.13.0` → `main`
+      - deploy the API (the release command migrates), then Pages
+      - smoke `/healthz`, `/livez`, and sign-in as each role
+      - in the owner's test class, a teacher publishes a paper with one question of every type,
+        a student takes it, and the teacher grades the essay
+      - back-merge to `develop`, and tag `v0.13.0`
+- [x] Release notes, vi first:
+      - the new types
+      - how essay bands turn into points
+      - rubric criteria
+      - "Choose N" marking per correct pick
+      - word limits advise and never cut text
+      - old tabs are asked to reload
+- [x] T-R6.15's docs are in the release.
+
+**Release preparation (2026-10-22), the evidence behind the ticks:**
+- **Branch.** Every T-R6 task PR is merged into `work/redesign-r6`; the last were #810 (T-R6.10b),
+  #812 (R6-20's second round) and #813 (T-R6.14, T-R6.15), whose merge `96a2260c` is the head.
+  The branch was cut from `develop` at `0bab38fa`, which already held v0.12.2 (#765), N-01, N-02,
+  #371 and R6-00, and at 2026-10-22 17:40 UTC `git log origin/work/redesign-r6..origin/develop`
+  and `..origin/main` were both empty. `release/0.13.0` is cut from `96a2260c` with the web version
+  0.13.0, spec 0.119 ("Changes since v0.118", §16), [`deploy.md`](Setup-Deploy)'s rollout, rehearsal and rollback,
+  the ledger's checkpoint (D-078) and this note; #814 merges `work/redesign-r6` into `develop`. The
+  release notes, vi first, are in the release PR, from R6-10's draft. R6-21 (#811, authoring S4s)
+  is not in the release.
+- **The first box stays open.** The release ticks the Done-when boxes of T-R6.1a, T-R6.1b,
+  T-R6.2, T-R6.2b, T-R6.9a, T-R6.9b, T-R6.10 (the canary runs, in #780 and #788) and T-R6.13,
+  which their merged PRs (#767, #769, #768, #772, #779, #786, #795, #807, #780, #788, #774, #783)
+  met and QC cleared, and T-R6.14's `pnpm e2e:live` box (below). Three stay open: T-R6.1b's Neon
+  rehearsal (the box below), T-R6.10's deck comparison (QC compared papers s1 and s9 at the five
+  widths for #780 and #788, not s2 as a whole), and T-R6.16's (Generate's tfng chip was compared
+  at 360, 1024 and 1280, not 768 and 1440).
+- **CI steps.** R6-10 ran every step of 70 §8.1 locally on the merged base, in order and judged by
+  exit code, including `pnpm e2e:live` at 20 of 20 with an import worker running.
+- **Canaries.** The five pass, and `git diff --stat` of the five files from the cut (`0bab38fa`)
+  and from `origin/main` to `96a2260c` is empty.
+- **Security.** QC was clear on every R6 PR; the isolation suite runs in the CI steps above, and
+  E2E 9, extended to the every-type paper and the result-only keys, is in the live run. The
+  contract adds no path and no `operationId` against `main`, so no public operation was added.
+- **Still owed by the owner before the merge to `main`:**
+  - the Neon-branch rehearsal of `00145` to `00154` ([`deploy.md`](Setup-Deploy), "Rehearsing v0.13.0 on a Neon
+    branch"), with the per-file times in the release PR, `00153`'s above all;
+  - the exam-window and import check, and a look for long transactions just before the merge
+    ([`deploy.md`](Setup-Deploy), "Rolling out v0.13.0");
+  - the go; then the deploy, the smoke, the back-merge and the tag, as the box above lists.
+
+## Open items
+
+Each item below is tracked in [`40-open-items.md`](Plan-40-Open-Items) as O-R6.2 to O-R6.10 (T-R6.15), beside
+O-R6.1 (D-071).
+
+- **DG-60, DG-113.** Since the 2026-10-04 export the builder draws the authoring side of
+  Matching and of "Not given". "Choose N", the word limit, the essay and its rubric are still
+  undrawn; their panels ship extrapolated and need the design team's sign-off. The drawing and
+  this file disagree on two points, and the defaults are this file's: `tfng` stays its own
+  stored type behind the drawn switch, and matching keeps 12 options and 20 items where the
+  deck stops at ten of each. Thuong or the design team confirms.
+- **Images and audio inside a prompt or an explanation (DG-109).** Confirmed by the owner on
+  2026-10-21; built by T-R6.2b, T-R6.5b and T-R6.10b on D-064's rulings. Inline media in
+  passages stays out of scope, and a second recording in one question outside a group would
+  need a per-node play count (attempts work, not planned).
+- **Matching on the Student page (DG-194).** Three key styles and the nouns "pick the {pick} for
+  each {what}" have no model. Default (D-063): one key style, derived from the authored order
+  (choices i, ii, iii…, items A, B, C…); the three drawn styles stay unmodelled, and no nouns.
+- **A per-question hint line and an image caption (DG-189)** have no field. Default: not built.
+- **DG-61.** The rubric model (criteria per question, band = mean rounded to 0.5) is interim.
+- **The deck's essay score set is 3–8 in nine values; R6 builds 3–9 in half steps.** DG-86 in
+  [`gaps.md`](Design-Gaps) (its 2026-10-22 note, T-R6.15) asks the design team to redraw the grading scale.
+- **Topic tiles have no model.** The deck's Result variant 2 draws topic tiles on a one-part,
+  one-skill grammar paper, and nothing in the data model defines a topic. DG-85 (its
+  2026-10-22 note, T-R6.15) proposes an interim rule: tiles from question tags when a paper has one part and one
+  skill. Thuong or the design team decides. Default: not built in R6; such a paper shows no
+  tiles.
+- **YES / NO / NOT GIVEN**, IELTS's opinion variant of TFNG, is not built. It would need a label
+  set on `tfng`. Default: teachers use TFNG.
+- **Essays in the Word import.** Writing prompts ("Write at least 150 words") are not
+  recognised as essays. Default: the teacher changes the type in review.
+
+
+---
+<sub>Generated from [`docs/plan/76-r6.md`](https://github.com/Quizzivy/docs/blob/develop/docs/plan/76-r6.md) in Quizzivy/docs. Edit that file in its repository; changes made on this page are overwritten.</sub>
+<!-- generated by scripts/wiki/build.py; edit the source file in the repository -->
