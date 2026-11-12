@@ -324,6 +324,15 @@ a response appears only once across that group's material gaps. Gap names are
 local to their material or question. Empty groups are valid drafts but cannot
 publish; existing sections are not reinterpreted as groups.
 
+What a material's gap prints to a reader (the student's test, the preview, the
+result and the teacher's reviews of an attempt): a gap bound to a choice member
+prints that question's number. So does a gap bound to a blank when it is the
+only gap of the group that its question answers: it stands for the whole
+question, which is how the builder's pane draws it (DG-231). Where several gaps
+are answered by blanks of one question, each prints its own label, which is what
+tells them apart. The grading queue's answer card knows the number of the answer
+being marked only, and prints the other gaps' labels.
+
 The complete resolved context is bounded to 200 members, 16 materials, 16 shared
 recordings and 4 MiB, with per-document content limits still enforced. Materials
 may repeat an audio asset but resolve it to one recording binding in the group;

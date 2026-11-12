@@ -29,6 +29,7 @@
 **Changes pending (R6, v0.13.x)**
 
 - DG-231 §8 §15 "Suggest wrong options" is on a gap's card in the builder's pane for a passage, a cloze or a recording (owner, 2026-11-12; question Q7 of the design proposal). `suggestAiGapDistractors` (`POST /teacher/ai/gaps/distractors`, `ai.use`) takes the gap as the pane holds it, saved or not: `{before, after, answers, options?}`, the gap's sentence on either side of the gap, the answers it accepts with the word it replaced first, and the wrong options it already has. It reads nothing stored, sends only those texts to the provider and answers what `suggestAiDistractors` does, up to four suggestions that are none of the answers or options; `422` when the first answer holds no word. It is metered and limited with the other suggestions (ten a minute and a hundred an hour for each user). An additive contract change; no migration.
+- DG-231 §7.3 A material's gap that is bound to a blank prints its question's number when it is the only gap of the group that question answers, in the student's test, the preview, the result and the teacher's reviews of an attempt; it printed its stored label, which the builder's pane no longer shows and which followed the order the gaps were made in (owner, 2026-11-12). Gaps answered by several blanks of one question keep their labels. Web only; the contract, the server and the schema are unchanged.
 
 **Changes since v0.120**
 
