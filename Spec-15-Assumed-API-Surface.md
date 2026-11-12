@@ -222,6 +222,11 @@ POST   /teacher/ai/tests/:id/variant    {changes ⊆ reword|reorder|distract, di
 POST   /teacher/ai/questions/:id/explanation {language, length?} → {text, usage}; 422 without an answer key
 POST   /teacher/ai/questions/:id/distractors → {items: [{text, why}] (up to 4), usage}; 422 unless a single or
                                           multiple choice question with a key
+POST   /teacher/ai/gaps/distractors     {before, after, answers, options?} → {items: [{text, why}] (up to 4), usage};
+                                          for a gap in a group's material as the builder holds it, saved or not: its
+                                          sentence on either side of the gap, the answers it accepts (the word first)
+                                          and its wrong options; reads nothing stored; 422 when the first answer holds
+                                          no word
 POST   /teacher/ai/attempts/:attemptId/answers/:questionId/score-suggestion
                                         → {score (0 to the points, steps of 0.5), confidence, reasons, comment, usage};
                                           also needs teaching.grading and the caller's readStudentAnswers (403
