@@ -76,6 +76,7 @@ trigger.
 | `NNNNN_create_conversations.sql` | T-R7.9 |
 | `NNNNN_create_messages.sql` | T-R7.9 |
 | `NNNNN_create_conversation_reads.sql` | T-R7.9 |
+| `NNNNN_create_messaging_ties.sql` | T-R7.9 |
 | `NNNNN_widen_notification_preference_events.sql` | T-R7.13 |
 | `NNNNN_create_email_suppressions.sql` | T-R7.15 |
 
@@ -163,9 +164,13 @@ the PR.
   that staff member can read, from 24 hours before the thread began. The student projection is a
   separate Go type without the field (DG-91: teacher-only). Storing them would create threads out
   of flags and repeat the flagged notification in two places.
-- **Students cannot attach files.** The student deck draws no paperclip. Staff attach PDF, PNG,
-  JPEG, MP3 or M4A up to 20 MiB, sniffed by content as §11.1 does for media and served as a
-  download through a five-minute signed URL. WebP is refused: every image attachment must pass
+- **Students cannot attach files.** The student deck draws no paperclip. Staff attach PDF, Word
+  (DOCX or DOC), PNG, JPEG, MP3 or M4A up to 20 MiB, sniffed by content as §11.1 does for media
+  and served as a download through a five-minute signed URL. Word files were added by the owner
+  on 2026-11-13 (`Quizzivy/web`, `docs/design/deck/proposals/R7 Messages.dc.html`). A Word file
+  is stored and handed back as it came: nothing on the server opens or converts it. One that
+  carries macros is refused (the owner, the same day, that page's Q7): students download what a
+  teacher attaches. WebP is refused: every image attachment must pass
   `image.DecodeConfig`'s dimension cap, the standard library has no WebP decoder, and a new
   dependency for one format is not worth it.
 - **Polling, not a push channel.** An open thread polls every 10 seconds through R4's
@@ -614,7 +619,7 @@ the PR.
 
 ### T-R7.9 — Migrations: messaging
 **Depends on:** —
-**Touches:** `migrations/NNNNN_create_message_attachments.sql`, `migrations/NNNNN_create_conversations.sql`, `migrations/NNNNN_create_messages.sql`, `migrations/NNNNN_create_conversation_reads.sql` (all new), `server/internal/platform/db/tests/{constraints,privileges}_test.go`, `server/internal/modules/classes/repositories/delete.go` and `server/internal/modules/identity/repositories/delete.go` (T-R2.13's `referencedBy` map) with their integration tests, `api/openapi.yaml` (the `referencedBy` enum), generated code, [`docs/plan/20-data-model.md`](Plan-20-Data-Model)
+**Touches:** `migrations/NNNNN_create_message_attachments.sql`, `migrations/NNNNN_create_conversations.sql`, `migrations/NNNNN_create_messages.sql`, `migrations/NNNNN_create_conversation_reads.sql`, `migrations/NNNNN_create_messaging_ties.sql` (all new), `server/internal/platform/db/tests/{constraints,privileges}_test.go`, `server/internal/modules/classes/repositories/delete.go` and `server/internal/modules/identity/repositories/delete.go` (T-R2.13's `referencedBy` map) with their integration tests, `api/openapi.yaml` (the `referencedBy` enum), generated code, [`docs/plan/20-data-model.md`](Plan-20-Data-Model)
 **Size:** M
 **Done when:**
 - [ ] `create_message_attachments`:
@@ -622,7 +627,7 @@ the PR.
         - `id uuid PRIMARY KEY DEFAULT uuidv7()`
         - `uploaded_by` → users `RESTRICT`
         - `storage_key text NOT NULL UNIQUE`
-        - `mime_type text NOT NULL CHECK (mime_type IN ('application/pdf','image/png','image/jpeg','audio/mpeg','audio/mp4'))`,
+        - `mime_type text NOT NULL CHECK (mime_type IN ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','image/png','image/jpeg','audio/mpeg','audio/mp4'))`,
           with no WebP (decision above)
         - `bytes integer NOT NULL CHECK (bytes BETWEEN 1 AND 20971520)`
         - `original_filename text NOT NULL` (1–200)
@@ -673,6 +678,22 @@ the PR.
       - no FK on the pointer; it is compared in uuidv7 order
       - the app role gets SELECT, INSERT and UPDATE
       - Down drops the table
+- [ ] `create_messaging_ties`. The owner decided on 2026-11-13 that a teacher may write first to
+      a former student (`Quizzivy/web`, `docs/design/deck/proposals/R7 Messages.dc.html`, Q5).
+      `class_members` rows are deleted when a student leaves a class, so nothing remembers the
+      tie; this table does:
+      - `(staff_id → users ON DELETE CASCADE, student_id → users ON DELETE CASCADE, since timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (staff_id, student_id))`,
+        with `CHECK (staff_id <> student_id)`
+      - Up fills it from today's `class_members` joined to `classes.teacher_id`, and from the
+        audit log's `class.member_enrolled` rows, whose `diff` keeps the student and the class
+        (a student who joined with a code and has since left). The rows for a student added
+        or removed by staff name the class only, so such a student who left before this
+        migration is not known as former (O-R7.8).
+      - the classes module adds a row when a student joins a class and when a class changes
+        teacher, in the same transaction. Leaving a class removes nothing here.
+      - the app role gets SELECT and INSERT; `quizzivy_maintenance` gets SELECT and DELETE, for
+        anonymisation (T-R7.12)
+      - Down drops the table
 - [ ] The new `RESTRICT` FKs join T-R2.13's constraint-name map with a new `referencedBy` value,
       `messages`, added to the contract enum and both 409 descriptions:
       - `classes/repositories/delete.go`: `conversations_class_id_fkey`
@@ -696,24 +717,37 @@ the PR.
 **Size:** L
 **Done when:**
 - [ ] Eligibility (`domain/eligibility.go`, a table-tested manager):
-      - A staff member may message a student when the student is an active member of a class
-        whose `teacher_id` is the staff member, or was created by them (`users.created_by`).
-        The student must also pass R2's strict student predicate (`app.student_like_roles`) and
-        be enabled.
-        `scope.all` does not widen this.
+      - A staff member may start a conversation with a student who is, or has been, a member
+        of a class of theirs (`messaging_ties`, T-R7.9), or was created by them
+        (`users.created_by`). The student must also pass R2's strict student predicate
+        (`app.student_like_roles`) and be enabled.
+        `scope.all` does not widen this, and a student they never taught stays out of reach.
       - A class channel is readable within class scope (`teacher_id` or `scope.all`). Posting
         also needs `teaching.classes.write`. An archived class answers 409 `CLASS_ARCHIVED` on a
         post.
       - A direct conversation is readable by its two participants only. Anyone else, admins
         included, gets 404.
-      - A thread whose pair no longer qualifies stays readable. A post answers 409
-        `MESSAGING_NOT_ALLOWED`.
+      - A conversation that exists stays open to its two participants after that tie ends
+        (the owner, 2026-11-13; `Quizzivy/web`,
+        `docs/design/deck/proposals/R7 Messages.dc.html`, Q5): a student who leaves the class
+        closes nothing, and both may go on posting. The tie decides who may start a
+        conversation, not who may continue one. Its posts resolve by its participants, as its
+        reads do.
+      - A post answers 409 `MESSAGING_NOT_ALLOWED` when no conversation exists and the pair
+        does not qualify, or when the other account is disabled or no longer passes the student
+        predicate. The thread stays readable either way.
 - [ ] Staff operations:
       - `GET /teacher/messages/threads?tab=all|direct|classes&q=` (`workspace.teacher`) returns
         `{items: [{thread: {kind: class, classId} | {kind: direct, studentId}, title, subtitle, avatarUrl, lastMessageAt, preview, unread}]}`.
         - Class channels are listed for every non-archived class in scope, posted or not.
         - `preview` is at most 120 characters, or "Attachment · {filename}".
         - `q` matches names and class names, accent-insensitively.
+        - A direct item carries `former: true` when the student has been in a class of the
+          caller and is in none now. Its `subtitle` is then null, and the screen writes
+          "Former student".
+        - With `q`, the list also returns, after the threads, up to 20 students the caller may
+          start a conversation with and has none with, as direct items with `candidate: true`
+          and null `lastMessageAt` and `preview`. Without `q` no candidate is listed.
       - `GET /teacher/messages/students/{studentId}` and `GET /teacher/messages/classes/{classId}`
         (`workspace.teacher`, `?before=&after=&limit=` up to 50) return
         `{items: [StaffMessage], nextBefore, latestId}`, where
@@ -735,15 +769,23 @@ the PR.
 - [ ] Rate limits: posts at 30 a minute and 500 a day per staff user, in R4's
       `PrincipalRateLimits()` keyed by `ratelimit.PrincipalKey`.
 - [ ] Posts, reads and attachment uploads write no audit row (decision above).
-- [ ] Every operation joins R2's isolation suite. The paths name existing `x-resource` kinds
-      (`student`, `class`), so another teacher's ids already answer 404 by rule. Body
+- [ ] Every operation joins R2's isolation suite. `{classId}` names the existing `x-resource`
+      kind `class`, so another teacher's class already answers 404 by rule. `{studentId}`
+      cannot name the kind `student`: that kind follows R2's scope, which a student leaves with
+      the class, and a conversation outlives the class (above). It declares `messaging-peer`,
+      which joins the kind enum in this PR and resolves when the caller has a conversation
+      with the student, a row in `messaging_ties`, or created the account. Any other id
+      answers 404, so a student the caller never taught stays unreachable by rule (O-R7.8). Body
       `/attachmentId` declares `attachment`, which joins the kind enum in this PR. Body
       `/clientId` (client-generated) and `/lastReadMessageId` (checked against the conversation,
       422) name no owner-scoped kind, and the suite's table records each exemption with its
       reason. The DM case is explicit: teachers A and B both teach student S in different classes
       and hold separate threads; B and an admin each get 404 on A's.
 - [ ] Tests:
-      - the eligibility table, including a student removed from the class
+      - the eligibility table, including a student removed from the class: a conversation
+        that exists still takes posts from both sides, and the teacher can start one, through
+        `messaging_ties`; a student of another teacher's class cannot be written to
+      - a search returns a former student as a candidate, and never a student without a tie
       - idempotent `clientId`
       - `before` and `after` paging
       - `seenBy` arithmetic
@@ -757,13 +799,17 @@ the PR.
 **Touches:** `server/internal/modules/messaging/{application/query/{student_threads,student_messages,context_events}.go,http/student.go,repositories/context_events.go}` (new), `server/internal/core/adapters/messaging.go`, `server/internal/modules/classes/{application/query/list_mine.go,http/my_classes.go,repositories/postgres.go}`, `api/openapi.yaml`, generated code, `web/tests/units/contract/openapi-contract.test.ts`
 **Size:** M
 **Done when:**
-- [ ] Student eligibility: a student may message the `teacher_id` of any class they are an
-      active member of, and reads the channels of those classes. A channel is read-only for
-      students, so a post answers 403.
+- [ ] Student eligibility: a student may start a conversation with the `teacher_id` of any
+      class they are an active member of, may go on posting in one that exists after leaving
+      the class (T-R7.10a), and reads the channels of the classes they are in. A channel is
+      read-only for students, so a post answers 403. A student cannot start a conversation
+      with a teacher of a class they left: the owner kept that on 2026-11-13, after letting a
+      teacher write first to a former student.
 - [ ] Student operations, all `x-permission: learning.take_tests`:
       - `GET /app/messages/threads` returns direct threads and the channels of the student's
-        classes that have at least one post. `subtitle` is "Your teacher · {class names}" or
-        "Class announcements".
+        classes that have at least one post. `subtitle` is "Your teacher · {class names}",
+        "Former teacher" for a teacher whose classes the student has all left (a conversation
+        outlives the class, T-R7.10a), or "Class announcements".
       - `GET /app/messages/teachers/{teacherId}`, and `POST` on the same path with
         `{clientId, body}`: students send text only (decision above).
       - `GET /app/messages/classes/{classId}` returns `{readOnly: true, teacher {id, name}, items}`.
@@ -789,7 +835,8 @@ the PR.
       - the staff and student message schemas are distinct
 - [ ] Isolation, through R2's two-student pair for `/app/*` (T-R2.16): student A cannot read
       student B's thread with the same teacher (404), cannot read the channel of B's class
-      (`classId`, kind `class`), and cannot open a thread with a teacher of a class they left.
+      (`classId`, kind `class`), and cannot start a thread with a teacher of a class they left
+      when none exists.
       `teacherId` is a user id whose eligibility the handler checks; the suite's table records
       it as an exemption with that reason, and these cases cover it.
 
@@ -804,11 +851,22 @@ the PR.
       0). Media's `SniffImage` becomes a call to it, in its own mechanical commit, so media keeps
       accepting WebP as today. Attachments accept PNG, JPEG and PDF from it, never WebP
       (decision above).
+- [ ] `platform/filetype` also tells a Word file, for attachments only (decision above):
+      - DOCX: a ZIP container whose entries include `[Content_Types].xml` and
+        `word/document.xml`, read with the standard library's `archive/zip`. Only the
+        directory is read; no entry is inflated beyond `[Content_Types].xml`, which is capped.
+      - DOC: the compound-file signature (`D0 CF 11 E0 A1 B1 1A E1`) and a `WordDocument` stream
+        in its directory, so an XLS or a PPT, which carry the same signature, answer 415. The
+        directory is read by a small reader in this package. No dependency is added.
+      - Macros (decision above): a DOCX whose content types name a
+        macro-enabled document, which is a DOCM, and a DOC whose directory holds a `Macros`
+        storage answer 415 with `ATTACHMENT_HAS_MACROS`, so the dialog can say how to save the
+        file without them.
 - [ ] `POST /teacher/messages/attachments` (`workspace.teacher`) takes multipart with
       `x-max-body-bytes` at 20 MiB plus form overhead. It returns 201 with
       `{id, filename, bytes, mimeType}`.
-      - The type is sniffed from the content: `filetype` for images and PDF, `platform/probe`
-        for MP3 and M4A. Anything else answers 415.
+      - The type is sniffed from the content: `filetype` for images, PDF and Word,
+        `platform/probe` for MP3 and M4A. Anything else answers 415.
       - PNG and JPEG pass `image.DecodeConfig` (the standard library's decoders) with a cap of
         10000 × 10000 before storage. Nothing is decoded further, and the original bytes are
         kept. A WebP answers 415. No dependency is added.
@@ -837,6 +895,9 @@ the PR.
       - an executable renamed `.pdf` answers 415
       - a PNG header declaring 50000 × 50000 answers 415 before any decode
       - a valid WebP answers 415
+      - a DOCX and a DOC are accepted, and their bytes are kept as sent
+      - a ZIP renamed `.docx`, an XLSX and an XLS answer 415
+      - a DOCM and a DOC with a `Macros` storage answer 415 `ATTACHMENT_HAS_MACROS`
       - MP3 goes through the probe
       - 20 MiB + 1 answers 413
       - non-participants and an admin get 404
@@ -875,6 +936,8 @@ the PR.
       in the same transaction as the rest of the anonymisation.
       - Their objects go in R5's housekeeping sweep of unreferenced `messages/` objects
         (T-R7.11), because the maintenance command holds no storage credentials.
+      - The account's rows in `messaging_ties` go in the same transaction, so an anonymised
+        student is no longer found as a former student.
       - The account's posts in class channels stay, under whatever name anonymisation leaves.
       - R5 skips accounts that own classes or content, so in practice this removes students'
         threads.
@@ -1216,12 +1279,20 @@ the PR.
       - It is disabled, with a title, when the caller teaches no class.
 - [ ] The split card is `calc(100vh − 120px)` high, at least 520:
       - the list is 320px, with the search "Search people and classes"
+      - a search also lists, under the label "Students not messaged yet", the students the
+        teacher may write to and has no conversation with (`candidate`), a former student
+        among them (the owner, 2026-11-13; `Quizzivy/web`,
+        `docs/design/deck/proposals/R7 Messages.dc.html`, Q5). Choosing one opens the empty
+        thread; nothing is created until the first post.
+      - a direct row's sub-line reads "Former student" when `former` is true
       - tabs All, Direct (with its unread count) and Classes, filter the list
       - class rows have a square megaphone avatar, direct rows round DG-22 initials
       - unread rows show a weighted name and a badge
 - [ ] The thread header has the back arrow (single pane only), the avatar, name, sub-line and
       Details. Details is a popover (DG-91 sign-off):
-      - a student's classes and a link to Students
+      - a student's classes and a link to Students; for a former student, "Former student",
+        the sentence "No longer in any of your classes." and no link, since the Students page
+        no longer lists them
       - a class's member count and a link to its detail
 - [ ] The stream sits on `--sidebar`:
       - day pills: Today, Yesterday, weekday, date
@@ -1235,10 +1306,17 @@ the PR.
 - [ ] The composer:
       - the textarea grows with its text, with "Message {name}…" or "Write an announcement to
         {class}…"
-      - Attach file: "Attach a file", "PDF, image or audio · up to 20 MB", then Send
-      - Send (arrow-up) is dimmed when there is nothing to send
-      - Enter sends and Shift+Enter adds a new line; nothing is sent while an IME composition
-        is open (`isComposing`), for Telex and VNI
+      - Attach file: "Attach a file", "PDF, Word, image or audio · up to 20 MB", then Attach. The
+        dialog sends nothing (the owner, 2026-11-13; `Quizzivy/web`,
+        `docs/design/deck/proposals/R7 Messages.dc.html`, Q3): the uploaded file waits in the
+        composer as a chip with a remove button, and leaves with the text, if any, as one
+        message when Send is pressed. It is kept with the thread's draft.
+      - Send (arrow-up) is dimmed when there is neither text nor a waiting file
+      - in a direct thread, Enter sends and Shift+Enter adds a new line; nothing is sent while
+        an IME composition is open (`isComposing`), for Telex and VNI
+      - in a class channel, Enter adds a new line and only Send posts (the owner, 2026-11-13;
+        the same page, Q2): an announcement reaches the whole class and can be neither edited
+        nor deleted. No sentence on the screen says so, by his word.
       - a draft is kept per thread in memory
       - sends are optimistic with `clientId`, and a failed send shows Retry
 - [ ] Data:
@@ -1255,8 +1333,9 @@ the PR.
         (DG-83)
       - a thread empty: "No messages yet." or, for a class, "No announcements yet."
       - an error with retry
-      - a 409 `MESSAGING_NOT_ALLOWED` replaces the composer with "You no longer share a class
-        with {name}."
+      - a 409 `MESSAGING_NOT_ALLOWED` replaces the composer with "{name}'s account is
+        disabled, so no message can be sent." Leaving a class no longer brings this
+        (T-R7.10a).
 - [ ] Compared with the deck's Messages at the five widths, light and dark. Keys vi first.
 
 ---
@@ -1276,7 +1355,8 @@ the PR.
       - unread rows are marked
 - [ ] Direct threads:
       - bubbles
-      - the composer "Message {name}…", with Enter, Shift+Enter and the IME rule of T-R7.20
+      - the composer "Message {name}…", with T-R7.20's direct-thread rule for Enter,
+        Shift+Enter and an IME composition
       - text only, with no attach button
       - teacher attachments download
 - [ ] Channels are read-only, with the footer "Only your teacher can post here. Reply to {name}
@@ -1294,7 +1374,7 @@ the PR.
 
 ### T-R7.22 — Message and sharing entry points, nav and palette
 **Depends on:** T-R7.17, T-R7.20
-**Touches:** `web/src/layouts/teacherNav.ts`, `web/src/features/search/CommandPalette.tsx`, `web/src/features/students/pages/teacher/StudentsPage.tsx`, `web/src/features/classes/pages/teacher/ClassDetailPage.tsx`, `web/tests/units/contract/teacher-nav.test.ts`, `web/tests/units/shell/`, `web/tests/units/search/`
+**Touches:** `web/src/layouts/teacherNav.ts`, `web/src/features/search/CommandPalette.tsx`, `web/src/features/students/pages/teacher/StudentsPage.tsx`, `web/src/features/classes/pages/teacher/ClassDetailPage.tsx`, `web/src/features/organization/sections/DataPrivacy.tsx`, `web/tests/units/contract/teacher-nav.test.ts`, `web/tests/units/shell/`, `web/tests/units/search/`
 **Size:** S
 **Done when:**
 - [ ] The nav gains two items:
@@ -1308,7 +1388,12 @@ the PR.
       when one is selected, and the Messages Direct tab when more are.
 - [ ] Class detail's member menu gains "Send message". Each item shows only to callers who may
       message that student.
-- [ ] Tests: nav order and counts, palette entries per permission, and each entry point's route.
+- [ ] Admin › System settings › Data & privacy gains a fourth row, after the three selects (the
+      owner, 2026-11-13; `Quizzivy/web`, `docs/design/deck/proposals/R7 Messages.dc.html`, Q6):
+      "Messages", and under it "Kept. Anonymising an account deletes its direct messages." It
+      is read-only: no control, and no field of the settings form.
+- [ ] Tests: nav order and counts, palette entries per permission, each entry point's route, and
+      the Data & privacy row.
 
 ---
 
@@ -1401,9 +1486,9 @@ the PR.
 - [ ] [`30-risks.md`](Plan-30-Risks) records the PR-7 measurement plan. [`40-open-items.md`](Plan-40-Open-Items) gains this file's open
       items as O-R7 entries.
 - [ ] [`gaps.md`](Design-Gaps) notes under DG-90 and DG-91 what was built in the meantime, and gains an entry,
-      if not already there, for each design row this file proposes: the message-retention
-      setting in Admin › Data & privacy (O-R7.2) and the user sheet's suppressed-address status
-      (O-R7.3).
+      if not already there, for each design row this file proposes: the user sheet's
+      suppressed-address status (O-R7.3). The Data & privacy row for messages is decided and
+      drawn (O-R7.2), and DG-96 records it.
       [`docs/setup/dns.md`](Setup-DNS) notes `NOTIFY_EMAIL_EVENTS` and the webhook's secret and events.
 
 ---
@@ -1498,8 +1583,10 @@ the PR.
   `NOTIFY_EMAIL_EVENTS`.
 - **O-R7.2 — Message retention.** Admin › Data & privacy has no messages setting. Default: keep
   messages while both accounts exist, and delete an account's direct conversations when D16
-  anonymises it. A retention choice needs a design row first, which T-R7.25 proposes in
-  [`gaps.md`](Design-Gaps).
+  anonymises it. The owner decided on 2026-11-13 that the card says so in one read-only row
+  (`Quizzivy/web`, `docs/design/deck/proposals/R7 Messages.dc.html`, Q6), which T-R7.22
+  builds. A retention choice, a select like the card's other rows, is still not planned and
+  would need a design row first.
 - **O-R7.3 — Showing a suppressed address.** T-R7.15 stops mail to an address that bounced or
   complained, but no screen shows it. The Admin deck's user sheet draws no email status, and a
   teacher cannot tell that a student's reminders no longer arrive. Default: the suppression is
@@ -1520,6 +1607,17 @@ the PR.
   "From Media" in D4's Shared content dialog (T-D4.14) is a third place that opens the media
   picker, beside the content editor's Media dialog and the question media block; the default
   covers it.
+- **O-R7.8 — Remembering a former student.** The owner decided on 2026-11-13 that a teacher may
+  write first to a former student. Nothing records a past membership today: leaving a class
+  deletes the `class_members` row, and the audit row for it names the class, not the student.
+  Default: `messaging_ties` (T-R7.9) keeps who has taught whom from R7 on, filled at migration
+  from today's members and from the audit rows of students who joined with a code. A student
+  staff added and removed before R7 cannot be found as former. The other way is to keep
+  `class_members` rows with a `left_at`, which every query that reads membership would then
+  have to filter. `messaging-peer` (T-R7.10a) is the kind that lets these paths resolve a
+  student outside R2's scope; the reviewer of T-R7.10a confirms it or names another way.
+  The student's side stays as it was, by the owner's word the same day: a student cannot
+  write first to a teacher of a class they left (T-R7.10b).
 - **DG-90** (the question-set surfaces), **DG-91** (the thread Details popover) and **DG-83** (the
   empty and error states named above) ship extrapolated from deck primitives and are listed for
   the design team's sign-off.
