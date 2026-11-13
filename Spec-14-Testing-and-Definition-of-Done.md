@@ -9,7 +9,7 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 **E2E (Playwright + MSW or a seeded backend):**
 1. Admin logs in → creates a test with one of each question type **including audio** → publishes → assigns. Since R6 the editor also authors True / False / Not given, "Choose N", a word limit, matching and an essay with the IELTS rubric, and the preview draws each.
 2. Student logs in with **password** → starts → answers → reloads mid-test → answers persist → submits → sees result.
-3. **Join flow:** anonymous visitor opens `/join/:code` → sees class name → Google sign-in (mocked GIS) → account created, enrolled, lands on `/app`.
+3. **Join flow:** anonymous visitor opens `/join/:code` → sees class name → Google sign-in (mocked GIS) → account created, enrolled, lands on `/`.
 4. **Expired code** → plain error, no account created, nothing leaked about the class.
 5. Timer expiry auto-submits.
 6. Tab-switch fires `tab_hidden`, warning dialog appears, event lands on the admin integrity timeline.

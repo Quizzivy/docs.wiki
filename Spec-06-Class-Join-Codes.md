@@ -23,9 +23,9 @@ A join code belongs to a class and is a **bearer secret**: whoever holds it can 
                      → signed out: sign in (Google → POST /auth/google {code, joinCode};
                        or password → POST /app/classes/join after sign-in)
                      → signed in: POST /app/classes/join at once
-                     → Joined: "Bạn đã vào lớp {class}", "Đến lớp của tôi" → /app/classes
+                     → Joined: "Bạn đã vào lớp {class}", "Đến lớp của tôi" → /classes
 /join/:code/confirm  → redirects to /join/:code
-/app, /app/classes   → "Tham gia lớp" opens the Join dialog for a signed-in student:
+/, /classes          → "Tham gia lớp" opens the Join dialog for a signed-in student:
                        the same field and preview, then POST /app/classes/join
 ```
 
@@ -50,6 +50,7 @@ So: **self-join requires Google.** Password accounts remain staff-created. If Th
 A class's code and members are managed by its teacher (`classes.teacher_id`), and by an Admin through `scope.all` (plan 70 §4.1). Another teacher's class answers 404, as a missing class does. The code operations and member changes need `teaching.classes.write`; the member list needs `people.students.read`.
 
 On `/teacher/classes/:id` (the v0.7.0 path `/admin/classes/:id` redirects to it):
+- The join link, its label and the line under the QR name the **student host**, not the host of the page the teacher has open (§5.8): `/join` is the student host's, and a link to the staff host would be a 404.
 - Show the active code in full, with copy button, QR code, expiry, and uses count. `getJoinCode` reads the code back (§6.1), so the screen shows it whenever the teacher opens it, not only once when issued. The class cards show every code from one call, `listClasses` with `withCodes=true`, which opens a code exactly when `getJoinCode` would.
 - **Rotate code** (confirm dialog: "Mã cũ sẽ ngừng hoạt động ngay").
 - An **archived** class takes no new code: Rotate answers `409 CLASS_ARCHIVED` and leaves its current code as it is, because nobody can join an archived class (the code answers as an unknown one). Revoking stays allowed; restoring the class lets it rotate again.
