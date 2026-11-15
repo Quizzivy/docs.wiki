@@ -35,7 +35,7 @@ A user may have both. Linking rule: a Google sign-in whose ID token carries `ema
       through its expired-session card; that path remains unresolved.
   - "Đăng nhập" clears the session, keeps the answer drafts, and goes to `/login?next=<path>`.
   - While that overlay is up, a 401 returns to its caller without another refresh.
-- A refresh that **fails without refusing** (a network failure, a 503 or another 5xx) is not a lost session. Waiting requests fail retryably and nobody is signed out.
+- A refresh that **fails without refusing** (a network failure, a 408, a 503 or another 5xx) is not a lost session. Waiting requests fail retryably and nobody is signed out.
 - App load: `GET /auth/me`, under the boot splash (§9).
   - 401 → signed out, unless a sign-in finished while the request was out.
   - A network failure (no HTTP response at all, on `/auth/me` or on the refresh it triggers) → the splash's offline state, which retries.
