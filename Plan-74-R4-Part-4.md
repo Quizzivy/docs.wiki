@@ -1268,6 +1268,13 @@ added the shared-content line under the row; T-D4.20 made the outline sticky whi
 splits; T-D4.34 added "AI check" and "Generate" to the title bar before Preview; T-D4.5 reworded the
 Instructions dialog's sentence to "above every question in the section".
 
+**Reopened in DG-231** (Quizzivy/web#24, v0.13.4): the Shared content dialog, the row's
+shared-content line and its "Shared content" item are gone (the owner's Q3, 2026-11-12). Pressing
+the group's row opens its pane, where the material and the questions are edited together; the
+group's menu is Rename, Move up, Move down and the removal named for its kind ("Delete this
+passage", "Delete this cloze", "Delete this recording"). [`docs/design/gaps.md`](Design-Gaps) (DG-186, DG-187,
+DG-231) in `Quizzivy/web` lists where the build leaves the page.
+
 ---
 
 ### T-R4.31b — Test builder: editor pane, dialogs and publishing in place
@@ -1383,7 +1390,8 @@ Instructions dialog's sentence to "above every question in the section".
 **Reopened in D4** ([`74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update)): T-D4.2c replaced the Student preview dialog and its
 Previous / Next paging with the overlay's bar and frame; T-D4.16 put the take-test engine in the
 frame in place of `StudentPreview`'s read-only paper; T-D4.14 added the Shared content dialog the
-outline opens.
+outline opens, which DG-231 removed (v0.13.4): a group is edited in its pane, material and
+questions together.
 
 ---
 
