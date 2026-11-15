@@ -151,6 +151,8 @@ the file it adds.
 | `00153_add_attempt_answer_bands.sql` | `attempt_answers.band`, `attempt_answer_criteria`; Down refuses while a band or a criterion grade exists; `lock_timeout` 5 s | R6 (T-R6.1b), D-67 |
 | `00154_create_question_media_references.sql` | `question_media_references`, `test_version_question_media_references` (`UPDATE` revoked), both with `media_asset_binding_guard`; Down refuses while either holds a row | R6 (T-R6.2b), D-69, §60 |
 | `00155_add_refresh_tokens_audience.sql` | `refresh_tokens.audience` (`any`, `student`, `staff`), default `any` | web#51 (two web hosts), D-70 |
+| `00156_create_leads.sql` | `leads`, its checks, four indexes and `updated_at` trigger; `SELECT (id, created_at), DELETE` to `quizzivy_maintenance` | T-R11.6, D-71 |
+| `00157_add_organization_lead_recipients.sql` | `organization_settings.lead_recipients text[]`, default empty, at most five | T-R11.6 |
 
 Notes on migration mechanics (§13.7):
 
@@ -769,10 +771,11 @@ carries only the column that moved), and their audit rows with a NULL actor.
 
 ## 28. Advisory-lock registry
 
-Every transaction advisory lock this codebase takes is in one of two
+Every transaction advisory lock this codebase takes is in one of three
 namespaces. `pg_advisory_xact_lock(73819, <key>)` holds the fixed keys of the
 table below: add a key here before it is used. `73820` holds one lock per
-media owner, described under the table.
+media owner and `73821` one per phone number of a consultation request, both
+described under the table.
 
 | Key | Holder | Serialises |
 |---|---|---|
@@ -799,6 +802,15 @@ same owner written in another letter case takes the same lock. T-R4.17b's
 replace takes this lock for the old file's owner, with the old file left out
 of the sum. An upload holds no other lock when it takes this one, and its
 only row is the one it inserts.
+
+**Namespace 73821: one phone number's consultation requests (T-R11.6).**
+`pg_advisory_xact_lock(73821, hashtext(<phone digits>))` serialises the
+requests the landing site's form sends for one number (§61). Every request
+takes it, then counts that number's stored requests of the last 24 hours, and
+a request under the cap of two is inserted in the same transaction, so
+requests sent together cannot all be stored. The key is a hash of what a
+visitor typed, which is why it has a namespace of its own. Two numbers whose
+hashes collide wait for each other and nothing else.
 
 ## 29. Roles and permissions (T-R2.1)
 

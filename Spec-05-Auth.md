@@ -162,6 +162,18 @@ Decided by the owner on 2026-11-13 (web#51). The web is one build on two hosts, 
 
 ---
 
+### 5.9 The landing site
+
+Decided by the owner on 2026-11-14 (web#66, web#77): the Landing of `quizzivy.com` opens before v1.0 and says only what the product has.
+
+- **A site, not a host of the app.** `quizzivy.com` serves the Landing at `/`, the privacy notice at `/privacy`, the status page at `/status`, and a not-found page for any other path. It has no sign-in page and no session, and reads no cookie: a signed-in visitor sees it like anyone.
+- **A build of its own.** The site is `web/dist-landing`, built from `src/features/landing` with the app's tokens and public files and none of the app's entry, and deployed to a Pages project of its own (owner, 2026-11-15). Its first load is held under 200 KB of JavaScript, gzip. It serves `/version.json` as the app does, and any path it has no file for answers its `index.html`, so a direct visit to `/privacy` or `/status` opens that page.
+- **Nothing is asked when it opens.** The centre's name, phone, email and address are build values (`VITE_ORG_NAME`, `VITE_ORG_FRONT_DESK_PHONE`, `VITE_ORG_EMAIL`, `VITE_ORG_ADDRESS` and its English form `VITE_ORG_ADDRESS_EN`), and a line that is unset is hidden. The site makes two calls to the API, each on an action: the consultation form (`POST /public/leads`) and the status page (`GET /public/status`), without credentials.
+- **What the API admits from it.** `LANDING_URL` names the site's origin, or several separated by commas: production holds `https://quizzivy.com` alone, and a second origin is there only for the length of a test. The API answers a listed origin CORS for those two operations, preflight included, without `Access-Control-Allow-Credentials`, and for nothing else. Such an origin is not a web host of §5.8: it is never in `CORS_ALLOWED_ORIGINS`, has no refresh cookie, and is not in the Google client.
+- **One address.** The site is published at `https://quizzivy.com` (`VITE_LANDING_URL` in its build). The Landing and the notice name that address as their own, and so do the site's `robots.txt` and `sitemap.xml`. Its Pages project's own hosts, `pages.dev` and one per deployment, serve the same pages with `X-Robots-Tag: noindex`.
+- **Links into the app carry their host.** "Đăng nhập" offers the student host's and the staff host's sign-in page; a class code typed on the Landing, checked by §6.1's rules, opens `/join/<code>` on the student host. Class links and QR codes name the student host, as before.
+- **Consent.** The form sends only after its box is ticked. The request carries `consent: true` and the version of the notice it linked to, and the server stores both with the time. A changed notice is a new version.
+
 _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-04-Naming-and-Branding) · [Next](Spec-06-Class-Join-Codes)_
 
 

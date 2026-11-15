@@ -1243,6 +1243,39 @@ treat a row exactly as they treat the question's attached media. The Down refuse
 Both tables carry `00113`'s `media_asset_binding_guard`, so no row can name a file the sweep removed, and the guard's
 coverage test now finds every `app` table with a `media_asset_id` column rather than a fixed list (QC-R6D-1).
 
+## 61. Consultation requests (T-R11.6, D18, D-71)
+
+`00156_create_leads.sql` adds `app.leads`, one row per request the landing site's form stored (`POST /public/leads`):
+
+- what the person typed: `full_name` (1 to 120 characters, trimmed), `phone_digits` (`^[0-9]{9,15}$`, the digits of the
+  number as typed, so one number written two ways is one value), `interests text[]` (at most five of `ielts`, `toeic`,
+  `communication`, `kids`, `business`), `course_for` (`self`, `child`, `company`), `call_time` (`any`, `morning`,
+  `afternoon`, `evening`) and `locale` (`vi`, `en`), each a `text` with a CHECK, as `notifications.kind` is (D-28);
+- the consent: `privacy_notice_version` and `consented_at`, both `NOT NULL`;
+- the handling: `status` (`new`, `contacted`, `closed`, default `new`), `note` (1 to 1,000 characters or `NULL`),
+  `handled_by` (→ `users`, `ON DELETE SET NULL`) and `handled_at`;
+- `created_at` and `updated_at`, the latter by `app.set_updated_at()`.
+
+There is no column for an IP address or for anything about the device, and a test pins the column list, so adding one
+takes a decision (D-71). Indexes: `(created_at DESC)` for the Admin's list and the sweep's cutoff,
+`(status, created_at DESC)` for a tab and the count of new requests, `(phone_digits, created_at DESC)` for the form's
+cap on repeats, and a partial one on `handled_by` for the cascade from `users`.
+
+The form's cap, two stored requests per number in 24 hours, is counted under a transaction-scoped advisory lock on the
+number (`pg_advisory_xact_lock(73821, hashtext(phone_digits))`, §28's registry), because concurrent requests would
+otherwise all count before any inserts. The request and one `lead_received` email per recipient are written in one
+transaction.
+
+`quizzivy_app` holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` through `00009`'s default privileges. The retention
+sweep's fourth step deletes rows created more than 12 months ago as `quizzivy_maintenance`, in batches, and writes one
+`retention.leads_removed` audit row per batch that removed any; its grant is `SELECT (id, created_at), DELETE`
+(`00139`'s rule: the role reads nothing a command does not compare). The 12 months is D18's, not a setting, and the
+step runs under the sweep's one switch (O-R11.5).
+
+`00157_add_organization_lead_recipients.sql` adds `lead_recipients text[] NOT NULL DEFAULT '{}'` with
+`CHECK (cardinality(lead_recipients) <= 5)` to `app.organization_settings`: the addresses told of each new request,
+stored lower-case. The constant default needs no fill. Both files set `lock_timeout = '5s'` and have a working Down.
+
 _Part 3 of 3 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2)_
 
 

@@ -65,6 +65,7 @@
 - [58. Question types, "choose N" and word limits (T-R6.1a)](Plan-20-Data-Model-Part-3#58-question-types-choose-n-and-word-limits-t-r61a)
 - [59. Rubrics, matching and band grades (T-R6.1b)](Plan-20-Data-Model-Part-3#59-rubrics-matching-and-band-grades-t-r61b)
 - [60. Media in question prose (T-R6.2b, DG-109, D-064)](Plan-20-Data-Model-Part-3#60-media-in-question-prose-t-r62b-dg-109-d-064)
+- [61. Consultation requests (T-R11.6, D18, D-71)](Plan-20-Data-Model-Part-3#61-consultation-requests-t-r116-d18-d-71)
 
 
 ---
