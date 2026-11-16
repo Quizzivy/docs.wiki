@@ -13,7 +13,7 @@ Fixed unless Thuong approves a change. Do not swap libraries silently.
 | Forms | react-hook-form + zod | Zod schemas are the single source of validation and TS types |
 | Styling | Tailwind CSS v4 + shadcn/ui (neutral/zinc base) | See §12 |
 | Icons | lucide-react | One icon set only |
-| i18n | i18next + react-i18next | `vi` default, `en` secondary. All strings via `t()` from day one. |
+| i18n | i18next + react-i18next | `vi` default, `en` secondary. All strings via `t()` from day one. The strings are split by surface (`common`, `auth`, `student`, `teacher`, `admin`): only the Vietnamese `common` is bundled, each route tree fetches its surface before it renders, and English is fetched on first use. |
 | Dates | date-fns + date-fns-tz | `Asia/Ho_Chi_Minh` default |
 | HTTP | native `fetch` wrapped in `src/lib/api/client.ts` | No axios |
 | Google auth | Google Identity Services | Authorization Code + PKCE, exchanged server-side (§5.3) |
