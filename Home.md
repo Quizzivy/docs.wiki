@@ -165,10 +165,6 @@ To run the app, start with the README of `Quizzivy/api`, then that of
 - [web/tests/support/content-editor (web)](Code-Content-Editor-Experiment)
 - [web/tests/support/deck-harness (web)](Code-Deck-Harness)
 
-**Other**
-
-- [R4 (v0.10.0) on a Neon branch of production](Api-Docs-Setup-Rehearsals-R4-Neon-Rehearsal)
-
 
 ---
 <sub>Generated from [`README.md`](https://github.com/Quizzivy/docs/blob/develop/README.md) in Quizzivy/docs. Edit that file in its repository; changes made on this page are overwritten.</sub>
