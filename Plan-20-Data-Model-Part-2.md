@@ -540,7 +540,7 @@ new column. Tests exercise both reversible empty schema and refusal with data.
 
 Migration: `00042_create_word_import_sources.sql`. The only PG18-specific construct
 introduced is built-in [`uuidv7()`](https://www.postgresql.org/docs/18/functions-uuid.html).
-The Neon schema/isolation guidance was applied: text checks for evolving states,
+The `postgres-best-practices` schema/isolation guidance was applied: text checks for evolving states,
 `bigint` revisions/byte counts, `timestamptz`, indexed foreign keys and explicit
 `ON DELETE RESTRICT`. No partitioning, learner-media link or audit privilege change.
 
@@ -1297,7 +1297,7 @@ unchanged. No representative query-plan or runtime performance claim is made.
 
 The combined candidate contains the full migration inventory 00001–00091.
 Its purpose-database app/migrate tests, the isolated 87/88 down/up rehearsal and
-the separate historical oversized-choice Neon inventory remain acceptance gates.
+the separate historical oversized-choice inventory on the previous database remain acceptance gates.
 A synthetic nine-option fixture is compatibility evidence, not a count of real
 historical rows.
 

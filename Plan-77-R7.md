@@ -59,7 +59,6 @@ and feature branches are `feature/t-r7-<nn>-<slug>`.
 - E2E 9 walks `/app/messages/*`.
 - The five canaries and `TestLockForDraftUseSerialisesAgainstDelete` pass untouched.
 - Every new screen matches the deck at 360, 768, 1024, 1280 and 1440, in light and dark.
-- Neon compute hours are measured for the week after the release (PR-7).
 - The release ships to production as `v0.14.0`.
 
 **Schema changes.** Numbers are assigned at merge. No file builds an index on a populated table,
@@ -186,8 +185,9 @@ the PR.
 - **One scheduler in the API process wakes only when an email is due, or after six hours.** It
   computes the next due time from the database and sleeps until then. Assignment writes nudge it,
   and an advisory lock plus outbox dedupe keys make it safe on two machines. A fixed-interval
-  ticker would keep Neon awake (#134, #143). R4's in-app due items keep being created when the
-  reader asks; the scheduler handles email and the weekly in-app summary only.
+  ticker would have kept the previous database awake (#134, #143). R4's in-app due items keep
+  being created when the reader asks; the scheduler handles email and the weekly in-app summary
+  only.
 - **Student switches cover both channels (DG-82), so students start receiving email in R7.** Test
   due soon, Result ready and Messages from teachers were in-app only in R4, and in R7 they email
   too. The release note says so. A per-event kill switch, `NOTIFY_EMAIL_EVENTS`, turns off any
@@ -1073,7 +1073,7 @@ the PR.
 
 ### T-R7.15 — Bounces and complaints: a signed webhook and a suppression list
 **Depends on:** T-R7.13
-**Touches:** `migrations/NNNNN_create_email_suppressions.sql` (new), `server/internal/platform/email/{webhook.go,suppressions.go}` (new), R5's `server/internal/core/jobs/email.go`, `server/internal/core/wiring/email.go`, `server/internal/core/router/{ratelimits.go,server.go}`, the open-operations list pinned in `server/internal/core/router/tests/`, `server/internal/platform/config/`, `.env.example`, `fly.toml`, `.github/workflows/deploy.yml`, [`docs/setup/dns.md`](Setup-DNS), `api/openapi.yaml`, generated code, `server/internal/platform/email/tests/webhook_test.go` (new)
+**Touches:** `migrations/NNNNN_create_email_suppressions.sql` (new), `server/internal/platform/email/{webhook.go,suppressions.go}` (new), R5's `server/internal/core/jobs/email.go`, `server/internal/core/wiring/email.go`, `server/internal/core/router/{ratelimits.go,server.go}`, the open-operations list pinned in `server/internal/core/router/tests/`, `server/internal/platform/config/`, `.env.example`, Quizzivy/infra `vps/app.env`, `.github/workflows/deploy.yml`, [`docs/setup/dns.md`](Setup-DNS), `api/openapi.yaml`, generated code, `server/internal/platform/email/tests/webhook_test.go` (new)
 **Size:** M
 **Done when:**
 - [ ] `create_email_suppressions` creates `app.email_suppressions`. Down drops it.
@@ -1108,9 +1108,9 @@ the PR.
 - [ ] R5's dispatcher checks the suppression list before sending. A suppressed address closes the
       row as failed with `last_error_code = 'SUPPRESSED'`, and logs the recipient's domain only.
       Changing a user's email clears nothing, because the new address is not on the list.
-- [ ] Config: `RESEND_WEBHOOK_SECRET` is a Fly secret, and the `deploy.yml` preflight names it.
-      `.env.example` and [`docs/setup/dns.md`](Setup-DNS) say where the Resend dashboard shows it and which
-      events to subscribe to.
+- [ ] Config: `RESEND_WEBHOOK_SECRET` is a secret in the VPS's `app.secrets.env`, and the
+      `deploy.yml` preflight names it. `.env.example` and [`docs/setup/dns.md`](Setup-DNS) say where the Resend
+      dashboard shows it and which events to subscribe to.
 - [ ] Tests:
       - signature: valid, wrong secret, stale timestamp, tampered body
       - a replayed `svix-id` is a no-op
@@ -1543,11 +1543,12 @@ the PR.
       - every new rate-limited operation has its test
       - the one new public operation, the email webhook, carries its leak review in T-R7.15's PR,
         its rate-limit test, and its entry in the pinned open-operations list
-- [ ] The nine migrations are rehearsed on a Neon branch of production, with timings in the
-      release PR.
-- [ ] `RESEND_WEBHOOK_SECRET` is set as a Fly secret, and the Resend dashboard sends bounce and
-      complaint events to `https://api.quizzivy.com/public/email-events`, before the deploy.
-- [ ] Email volume, on the same branch: what the last 30 days would have sent per event,
+- [ ] The nine migrations are rehearsed on a copy of the production database, with timings in
+      the release PR.
+- [ ] `RESEND_WEBHOOK_SECRET` is set in the VPS's `app.secrets.env`, and the Resend dashboard sends
+      bounce and complaint events to `https://api.quizzivy.com/public/email-events`, before the
+      deploy.
+- [ ] Email volume, on the same copy: what the last 30 days would have sent per event,
       recorded in the PR. Thuong confirms the Resend plan covers it, or `NOTIFY_EMAIL_EVENTS` is
       narrowed before the deploy (O-R7.1).
 - [ ] The deploy window is outside exam windows.
@@ -1569,8 +1570,6 @@ the PR.
         messages, and can turn each off in Settings**
       - the teacher email switches and the weekly summary
 - [ ] Hand-off to R8: make `updateQuestion.expectedUpdatedAt` required (T-R8.1).
-- [ ] Neon compute hours are measured for the week after the release and recorded against
-      NFR-A10 (PR-7).
 
 ## Open items
 
@@ -1578,9 +1577,9 @@ the PR.
   before close, so a class of 30 costs about 60 emails per assignment, before results, messages
   and teacher emails. R5's `EMAIL_DAILY_LIMIT` (100, the free tier's cap per O-R5.1) defers the
   excess to the next day, where `Prepare` drops what went stale. The mail is not lost, but it
-  arrives late. Default: measure on the Neon branch (release checklist). Ship with every event on
-  if the plan covers it; otherwise ship with the student's 1-hour reminder off through
-  `NOTIFY_EMAIL_EVENTS`.
+  arrives late. Default: measure on the copy of the production database (release checklist). Ship
+  with every event on if the plan covers it; otherwise ship with the student's 1-hour reminder
+  off through `NOTIFY_EMAIL_EVENTS`.
 - **O-R7.2 — Message retention.** Admin › Data & privacy has no messages setting. Default: keep
   messages while both accounts exist, and delete an account's direct conversations when D16
   anonymises it. The owner decided on 2026-11-13 that the card says so in one read-only row

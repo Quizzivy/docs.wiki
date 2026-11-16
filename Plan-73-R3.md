@@ -166,10 +166,10 @@ numbers" above).
 - [ ] Integration test: inserting a user without `role_id` fails with the not-null violation.
 - [ ] The users section of [`20-data-model.md`](Plan-20-Data-Model) and its §12 deviation entry record that the enum
       is gone, and spec §13's users table matches.
-- [x] Rehearsed on a Neon branch of production (Thuong, 2026-10-11): `goose up` from 79 to 106 in
-      7.04 s, 00105 in 469 ms; `r4-legacy-role.sql` A3 is 0, section A prints identically before
-      and after, B1 to B5 print what they must and B6 is empty. Both machines run v25 (v0.9.0 plus
-      hotfix #431), and nothing older than v0.8.0 has run since 2026-10-04.
+- [x] Rehearsed on a branch of production on the previous database (Thuong, 2026-10-11): `goose up`
+      from 79 to 106 in 7.04 s, 00105 in 469 ms; `r4-legacy-role.sql` A3 is 0, section A prints
+      identically before and after, B1 to B5 print what they must and B6 is empty. Both machines run
+      v25 (v0.9.0 plus hotfix #431), and nothing older than v0.8.0 has run since 2026-10-04.
       Evidence: https://github.com/SekiroKenjii/Quizzivy/pull/486#issuecomment-6109429331
 
 ---
@@ -211,12 +211,13 @@ number after T-R3.1's.
       - a later expand step adds its constraint to the list, and its contract step removes it
       - a forgotten `NOT VALID` fails CI
       - an insert that omits an owner fails
-- [x] Rehearsed on a Neon branch of production (Thuong, 2026-10-11, in the run of T-R3.1's):
-      `goose up` from 79 to 106, 00106 in 798 ms. `r4-ownership.sql` P1 is 0 in every table (classes
-      1 row, media_assets 2, question_groups 2, questions 137, tests 3); the scan behind each
-      `VALIDATE` is one sequential scan of 1 to 9 buffers in 0.03 to 0.08 ms; section A prints
-      identically before and after, B1 to B5 print what they must, and no triggers or functions are
-      left. Both machines run v25, and nothing older than v0.8.0 has run since 2026-10-04.
+- [x] Rehearsed on a branch of production on the previous database (Thuong, 2026-10-11, in the run
+      of T-R3.1's): `goose up` from 79 to 106, 00106 in 798 ms. `r4-ownership.sql` P1 is 0 in every
+      table (classes 1 row, media_assets 2, question_groups 2, questions 137, tests 3); the scan
+      behind each `VALIDATE` is one sequential scan of 1 to 9 buffers in 0.03 to 0.08 ms; section A
+      prints identically before and after, B1 to B5 print what they must, and no triggers or
+      functions are left. Both machines run v25, and nothing older than v0.8.0 has run since
+      2026-10-04.
       Evidence: https://github.com/SekiroKenjii/Quizzivy/pull/491#issuecomment-6109430067
 - [x] [`20-data-model.md`](Plan-20-Data-Model) records the contract half of each ownership deviation.
 
@@ -1936,8 +1937,8 @@ until #234's fix moved the rule to `shared/answered`, which both counts now spli
 **v0.9.1, R2's contract steps, no earlier than 2026-10-10**
 
 - [ ] T-R3.1 to T-R3.3 are ticked.
-- [ ] `drop_users_legacy_role` and `validate_ownership` are rehearsed on a Neon branch of
-      production. The timings and the up/down/up run go in the release PR.
+- [ ] `drop_users_legacy_role` and `validate_ownership` are rehearsed on a branch of
+      production on the previous database. The timings and the up/down/up run go in the release PR.
 - [ ] The `legacy_admin_path` count is recorded (T-R3.3).
 - [ ] `web/package.json` carries the version the splash shows, set on the release branch.
 - [ ] The v0.9.0 items on the CI steps, the canaries, security, the exam window and deploy and

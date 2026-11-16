@@ -1233,8 +1233,8 @@ moved ahead, and a create with `closeNow` and a future opening.
 - [x] Publish copies `level` and `skill` into the version rows, keeping the
       `media.LockForVersionUse` and `questions.LockForDraftUse` ordering unchanged
 - [x] Test list rows gain `skills`, the distinct skills of the draft's questions
-- [x] Rehearsal on a Neon branch reports questions with more than eight options; the cap applies
-      to writes only
+- [x] Rehearsal on a branch of the previous database reports questions with more than eight
+      options; the cap applies to writes only
 - [x] Tests: `publish_snapshot_test.go` green and untouched; a new test beside it shows that
       changing a bank question's level after publish leaves the version's level unchanged;
       facet and `tagMatch` integration; nine options answer 400
@@ -1265,8 +1265,9 @@ residue is disclosed; normal disposal of their whole owned purpose is the actual
 cleanup. No append-only privilege was granted and no test was skipped or weakened.
 All six retained controls match their before/after full censuses.
 
-A separate read-only Neon child of production actually reports 64 bank questions
-and 23 frozen questions, with zero oversized-option records in both populations.
+A separate read-only child branch of production on the previous database
+actually reports 64 bank questions and 23 frozen questions, with zero
+oversized-option records in both populations.
 The complete oversized identity arrays are empty; this is a genuine historical
 limitation, not seeded production evidence. The nonsuper app role executes only
 repeatable-read read-only SQL on that child. Its 17 processes joined and its normal

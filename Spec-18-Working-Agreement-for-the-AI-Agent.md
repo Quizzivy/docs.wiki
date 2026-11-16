@@ -3,7 +3,7 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 ## 18. Working agreement for the AI agent
 
 - Read this spec fully before starting any phase. Where §5, §6, §7, §10, §11, §12, or §13 is ambiguous, ask **one** precise question rather than guessing.
-- Install and consult the Neon `postgres-best-practices` skill before writing any DDL or non-trivial SQL. Cite the PG18 docs section for any version-specific construct.
+- Install and consult the `postgres-best-practices` skill before writing any DDL or non-trivial SQL. Cite the PG18 docs section for any version-specific construct.
 - Propose before adding a dependency or deviating from §2, §12, or §13.
 - Any endpoint reachable without a session gets a rate limit and a leak review in the same PR.
 - Small, reviewable PRs scoped to one feature folder.

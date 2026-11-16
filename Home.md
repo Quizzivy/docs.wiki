@@ -130,7 +130,6 @@ To run the app, start with the README of `Quizzivy/api`, then that of
 - [Production operations](Setup-Operations)
 - [Cloudflare R2 bucket](Setup-R2)
 - [Word import worker](Setup-Word-Import-Worker)
-- [R4 rehearsal on a Neon branch](Setup-R4-Neon-Rehearsal)
 - [Web: CI](Setup-Web-CI)
 - [Web: deploying](Setup-Web-Deploy)
 
@@ -165,6 +164,10 @@ To run the app, start with the README of `Quizzivy/api`, then that of
 - [web/tests (web)](Code-Web-Tests)
 - [web/tests/support/content-editor (web)](Code-Content-Editor-Experiment)
 - [web/tests/support/deck-harness (web)](Code-Deck-Harness)
+
+**Other**
+
+- [R4 (v0.10.0) on a Neon branch of production](Api-Docs-Setup-Rehearsals-R4-Neon-Rehearsal)
 
 
 ---

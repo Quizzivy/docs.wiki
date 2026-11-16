@@ -110,7 +110,7 @@ _Part 3 of 6 of [R4 — Teacher workspace (v0.10.0)](Plan-74-R4) · [Previous](P
 
 ### T-R4.17a — Media library backend
 **Depends on:** —
-**Touches:** `migrations/NNNNN_add_media_assets_library_fields.sql`, `migrations/NNNNN_add_media_assets_dimensions.sql`, `migrations/NNNNN_widen_media_assets_audio_bytes.sql`, `api/openapi.yaml`, generated code, `server/internal/modules/media/{domain/asset.go,domain/manager.go,application/command/upload.go,application/command/update.go (new),application/query/list.go,repositories/store.go,repositories/list.go,repositories/references.go,http/media.go}`, `server/internal/platform/config/` (`tests/deployment_test.go` among them), `fly.toml`, `.env.example`, `web/src/features/media/{limits,probe}.ts`, `web/tests/units/contract/openapi-contract.test.ts`
+**Touches:** `migrations/NNNNN_add_media_assets_library_fields.sql`, `migrations/NNNNN_add_media_assets_dimensions.sql`, `migrations/NNNNN_widen_media_assets_audio_bytes.sql`, `api/openapi.yaml`, generated code, `server/internal/modules/media/{domain/asset.go,domain/manager.go,application/command/upload.go,application/command/update.go (new),application/query/list.go,repositories/store.go,repositories/list.go,repositories/references.go,http/media.go}`, `server/internal/platform/config/` (`tests/deployment_test.go` among them), the previous host's config, `.env.example`, `web/src/features/media/{limits,probe}.ts`, `web/tests/units/contract/openapi-contract.test.ts`
 **Size:** M
 **As built:**
 - **Touched beyond the list:** in the module, `domain/{commands,errors,repository}.go`,
@@ -209,7 +209,8 @@ _Part 3 of 6 of [R4 — Teacher workspace (v0.10.0)](Plan-74-R4) · [Previous](P
       transaction advisory lock keyed by owner, namespace 73820 (409 `MEDIA_QUOTA_EXCEEDED`,
       which is new); the quota check and the insert are functions that take a transaction, so
       T-R4.17b runs them inside its own;
-      `.env.example` updated; `deployment_test.go` and `fly.toml` take `MEDIA_OWNER_QUOTA_MIB`
+      `.env.example` updated; `deployment_test.go` and the previous host's config take
+      `MEDIA_OWNER_QUOTA_MIB`
 - [x] Contract: `LibraryAsset` gains `displayName`, `defaultMaxPlays`, `width`, `height` and
       `questionCount` (bank and draft references); `listMedia` gains `unused=true` and returns
       `usage {audioBytes, imageBytes, quotaBytes}`; replaced assets leave the listing; upload
@@ -746,7 +747,8 @@ product-head CI 37510861704 pass. This task does not authorize a release.
       closed or the class archived, before and after; the
       new code joins; two concurrent start-ups rotate once; the audit row and the notification
       exist; the R3 binary redeems the new code (R2 shipped the encrypted lookup)
-- [ ] The count on a Neon branch copy of production is recorded for the release note
+- [ ] The count on a branch copy of production on the previous database is recorded for the release
+      note
 
 ---
 

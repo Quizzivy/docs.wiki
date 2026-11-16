@@ -42,8 +42,8 @@ primitives take the deck's geometry as their default.
   Admin, or save a sign-in policy that locks the Admins out;
 - a matrix edit, a role change or a disable is honoured on the target's next request to the
   machine that made it, and within 10 seconds on any other (R2's principal cache, 70 §4.2);
-- the audit log's first page uses `audit_log_recent_idx` on a Neon branch of production, and the
-  retention sweep's dry run there reports the same integrity-event count as today's
+- the audit log's first page uses `audit_log_recent_idx` on a branch of production on the previous
+  database, and the retention sweep's dry run there reports the same integrity-event count as today's
   `retain-integrity` and no answers or accounts (the defaults are O-23's rules);
 - no `data-scale` attribute or scoped variant is left in `web/src`;
 - every CI step of 70 §8 is green locally, including `pnpm e2e:live`; released as `v0.12.0`.
@@ -97,9 +97,9 @@ defaults flip (T-R5.30) waits for the layout, because it is the last console bui
   token through Resend's redirector. The organization's name heads every message.
 - **The outbox drains from both processes, within a daily budget.** The API and the worker each
   run a dispatcher woken by their own enqueues and by a timer armed only while a row is pending,
-  so an empty outbox never wakes Neon (#134, #143). `EMAIL_DAILY_LIMIT` (default 100, Resend's
-  free tier) moves the excess to the next local day, and the import dialog says so before a large
-  send (O-R5.1).
+  so an empty outbox never wakes the previous database (#134, #143). `EMAIL_DAILY_LIMIT` (default 100,
+  Resend's free tier) moves the excess to the next local day, and the import dialog says so before a
+  large send (O-R5.1).
 - **Heavy work runs in the worker; parsing stays in the API.** An import preview parses at most
   5 MiB and 2,000 rows under a one-slot semaphore and writes nothing. The accepted rows, not the
   file, are stored; the worker creates accounts and hashes passwords under
@@ -113,15 +113,16 @@ defaults flip (T-R5.30) waits for the layout, because it is the last console bui
   session and `system.data_export`, returns a presigned URL valid for 60 seconds, counts the
   signing in `downloads`, and the fourth request, or any after 24 hours, answers `410`. The deck's editable "Send the link to" becomes the requester's own address, read-only: a
   notice about a full export of personal data has no reason to go anywhere else (O-R5.3).
-- **The nightly sweep runs from GitHub Actions under a new `quizzivy_maintenance` role.** Fly
-  secrets are visible to every process group, so the API would see a credential stored there.
-  The role holds only what `cmd/maintenance` needs, including R1's window commands (with R4's
-  override close times) and R2's join-code rekey, so the owner credential leaves routine
-  operations. A release that adds or widens a command grants exactly what it needs in its own
-  migration and pins it in `privileges_test.go` (70 D16). The rekey runs from the operator's
-  machine with both join-code keys and `MAINTENANCE_DATABASE_URL`, never from the workflow. The
-  sweep wakes Neon once, at 03:00 local, and scheduled runs apply only once
-  `RETENTION_SWEEP_ENABLED` is set after a reviewed dry run.
+- **The nightly sweep runs from GitHub Actions under a new `quizzivy_maintenance` role.** The
+  previous host's secrets were visible to every process group, so the API would have seen a
+  credential stored there. (That host and the previous database were retired on 2026-11-16;
+  production moved to a VPS on 2026-11-12.) The role holds only what `cmd/maintenance` needs,
+  including R1's window commands (with R4's override close times) and R2's join-code rekey, so the
+  owner credential leaves routine operations. A release that adds or widens a command grants exactly
+  what it needs in its own migration and pins it in `privileges_test.go` (70 D16). The rekey runs
+  from the operator's machine with both join-code keys and `MAINTENANCE_DATABASE_URL`, never from
+  the workflow. The sweep wakes the previous database once, at 03:00 local, and scheduled runs apply
+  only once `RETENTION_SWEEP_ENABLED` is set after a reviewed dry run.
 - **Ending access is one rule.** Every password reset (single, bulk, reset-link issue and link
   use),
   disable, sign-out-everywhere and role change does three things in one command: it revokes the
@@ -147,9 +148,9 @@ defaults flip (T-R5.30) waits for the layout, because it is the last console bui
 - **Removing answers keeps scores and comments.** The sweep replaces `attempt_answers.payload`
   with `{"removed": true}`; `auto_score`, `manual_score` and the grader's comment stay, so no
   result or average moves ("Scores are kept forever. This only deletes the answers.").
-- **Plan & usage values are deploy configuration.** `PLAN_*` values in `fly.toml` are shown and not
-  enforced (DG-55). A column the app cannot write would need a second write path for values that
-  change once a year.
+- **Plan & usage values are deploy configuration.** `PLAN_*` values in the previous host's config are
+  shown and not enforced (DG-55). A column the app cannot write would need a second write path for
+  values that change once a year.
 - **Transferring content requires a disabled source.** Moving a live teacher's drafts while they
   autosave would race the rule that a draft references only its owner's questions. Offboarding
   is disable, then transfer; moving one class under an active teacher is Change teacher.
@@ -210,9 +211,9 @@ defaults flip (T-R5.30) waits for the layout, because it is the last console bui
 [`docs/plan/20-data-model.md`](Plan-20-Data-Model)
 **Size:** S
 **Done when:**
-- [x] Before the first commit, a Neon branch of production shows no join code that is unrevoked,
-      unexpired and still reachable only through the legacy SHA-256 lookup (R4's T-R4.22 rotated
-      them at the v0.10.0 start-up). The query and its result go in the PR.
+- [x] Before the first commit, a branch of production on the previous database shows no join code that
+      is unrevoked, unexpired and still reachable only through the legacy SHA-256 lookup (R4's T-R4.22
+      rotated them at the v0.10.0 start-up). The query and its result go in the PR.
 - [x] The legacy lookup branch is deleted from preview, join and Google-with-code: a code is found
       only through R2's keyed lookup. The legacy-path unit tests are replaced by one showing that a
       revoked legacy row never matches.
@@ -231,7 +232,7 @@ defaults flip (T-R5.30) waits for the layout, because it is the last console bui
 
 **As built (T-R5.1, migration 00141).**
 
-- **The gate.** On 2026-10-19 the owner ran, on a Neon branch of production,
+- **The gate.** On 2026-10-19 the owner ran, on a branch of production on the previous database,
   `SELECT count(*) AS live_legacy_codes FROM app.class_join_codes WHERE revoked_at IS NULL
   AND expires_at > now() AND code_ciphertext IS NULL;` and it returned 0 (Kick off R5 thread).
 - **The lookup.** `JoinCodeKeys.LookupHashes` offers only the keyed hash under the current and
@@ -305,7 +306,7 @@ Done in #749 (T-R5.36): 0 `legacy_admin_path` lines in production over the seven
 `server/internal/platform/secrets/{secrets.go,tests/}` (new),
 `server/internal/platform/config/{config.go,import_worker.go}`,
 `server/internal/core/jobs/email.go` (new), `server/internal/core/{core.go,import_worker.go}`,
-`server/internal/core/wiring/email.go` (new), `.env.example`, `fly.toml`,
+`server/internal/core/wiring/email.go` (new), `.env.example`, the previous host's config,
 `.github/workflows/deploy.yml`, [`docs/setup/dns.md`](Setup-DNS), [`docs/setup/deploy.md`](Setup-Deploy),
 [`docs/setup/operations.md`](Setup-Operations), [`docs/plan/20-data-model.md`](Plan-20-Data-Model)
 **Size:** L
@@ -328,14 +329,14 @@ Done in #749 (T-R5.36): 0 `legacy_admin_path` lines in production over the seven
 - [x] `sink.go` writes each rendered message as a JSON file under `EMAIL_SINK_DIR` and logs a
       redacted line; the server refuses to start with it when `APP_ENV=production`. The live E2E
       reads links from it (T-R5.31).
-- [x] Config: `RESEND_API_KEY` (Fly secret), `EMAIL_FROM` (`Quizzivy <no-reply@quizzivy.com>`) and
-      `APP_URL` (`https://app.quizzivy.com`) form one all-or-nothing group, required in
-      production; `EMAIL_REPLY_TO` is optional; `EMAIL_DAILY_LIMIT` defaults to 100 and
-      `EMAIL_SEND_RATE` to 2 per second. Without the group outside production the sink is used.
-      `APP_TIMEZONE` (default `Asia/Ho_Chi_Minh`, validated by `time.LoadLocation`) is parsed
-      here, its first server consumer; every "local day" in this file reads it. The worker's
-      config loads the same group, `SECRETS_KEY` and `APP_TIMEZONE`. `.env.example`, `fly.toml`
-      `[env]` and the `deploy.yml` preflight (`group "email" …`, `need SECRETS_KEY`) are updated.
+- [x] Config: `RESEND_API_KEY` (a secret on the previous host), `EMAIL_FROM` (`Quizzivy
+      <no-reply@quizzivy.com>`) and `APP_URL` (`https://app.quizzivy.com`) form one all-or-nothing
+      group, required in production; `EMAIL_REPLY_TO` is optional; `EMAIL_DAILY_LIMIT` defaults to 100
+      and `EMAIL_SEND_RATE` to 2 per second. Without the group outside production the sink is used.
+      `APP_TIMEZONE` (default `Asia/Ho_Chi_Minh`, validated by `time.LoadLocation`) is parsed here, its
+      first server consumer; every "local day" in this file reads it. The worker's config loads the same
+      group, `SECRETS_KEY` and `APP_TIMEZONE`. `.env.example`, the previous host's config and the
+      `deploy.yml` preflight (`group "email" …`, `need SECRETS_KEY`) are updated.
 - [x] `platform/secrets` (new): HKDF-SHA256 from `SECRETS_KEY` per purpose (`email-outbox`,
       `user-import-sheet`), AES-256-GCM seal and open, config validation (standard base64 of
       exactly 32 bytes) and pinned test vectors. R2's `classes/domain/joincode_keys.go` stays
@@ -345,9 +346,9 @@ Done in #749 (T-R5.36): 0 `legacy_admin_path` lines in production over the seven
       the purpose `email-outbox`, with the row id as AAD. After commit the caller signals the
       in-process dispatcher.
 - [x] [`operations.md`](Setup-Operations) gains a "Secrets key" section: generate it with `openssl rand -base64 32`,
-      store it as a Fly secret with an offline copy; to rotate, drain the outbox, let pending
-      import sheets expire (24 hours), swap the key and re-issue unsent links; on loss, pending sealed rows fail closed and links must be
-      re-issued; it is never logged.
+      store it as a secret on the previous host with an offline copy; to rotate, drain the outbox, let
+      pending import sheets expire (24 hours), swap the key and re-issue unsent links; on loss, pending
+      sealed rows fail closed and links must be re-issued; it is never logged.
 - [x] Templates: `html/template` for HTML and `text/template` for text, each file defining
       `subject`, `text` and `html`; vi written first, en second; the organization's short name
       (T-R5.5) as a text header; no images, remote CSS or tracking; locale from the recipient's
@@ -381,9 +382,9 @@ one batch at a time and the daily budget holds across both. The organization's s
 else "Quizzivy". The API shares the module's snapshot; the worker builds its own with
 `wiring.OrganizationBranding`, 30 seconds stale at most. Until the settings have been read once, a batch
 fails, logs `ORGANIZATION_SETTINGS_UNAVAILABLE` and is retried a minute later. `Outbox.Enqueue` answers the row id and whether this call wrote it; a second message with
-the same `dedupe_key` is not written. Production needs `RESEND_API_KEY` and `SECRETS_KEY` as Fly secrets
-(T-R0.8, the owner); `fly.toml` carries `EMAIL_FROM`, `APP_URL`, `EMAIL_DAILY_LIMIT`, `EMAIL_SEND_RATE`
-and `APP_TIMEZONE`. Schema: [`20-data-model.md`](Plan-20-Data-Model) §49, D-51.
+the same `dedupe_key` is not written. Production needs `RESEND_API_KEY` and `SECRETS_KEY` as secrets on
+the previous host (T-R0.8, the owner); its config carries `EMAIL_FROM`, `APP_URL`, `EMAIL_DAILY_LIMIT`,
+`EMAIL_SEND_RATE` and `APP_TIMEZONE`. Schema: [`20-data-model.md`](Plan-20-Data-Model) §49, D-51.
 
 ---
 
@@ -1296,7 +1297,8 @@ generated code
       timings show the need. Recorded in the PR. A search sends the list's two statements through a
       transaction with `jit` off and a 30-second timeout: with JIT on, the planner's cost for the
       search's sub-selects started compilation that made one facet statement 1.2 s, against 18 ms.
-- [ ] The same `EXPLAIN` is rehearsed on a Neon branch of production before the release is cut.
+- [ ] The same `EXPLAIN` is rehearsed on a branch of production on the previous database before the
+      release is cut.
 - [x] Tests: filters, ranges (each of the five, a custom range inclusive of both days in the
       viewer's zone, and its three refusals) and paging; a search that hits only the actor, only
       the action's sentence and only the entity's label; facet counts under a search and under
@@ -2021,10 +2023,9 @@ D-050) once T-R5.17a merged.
       `true`, otherwise dry-runs; `timeout-minutes: 15`; one run at a time.
 - [x] [`operations.md`](Setup-Operations) replaces the manual retention section: the role and how it is provisioned,
       the workflow, the first dry run, reading the report, pausing (unset the variable), and that
-      the credential never goes to Fly. Its "Join-code key" section says the rekey runs from the
-      operator's machine as this role, with `MAINTENANCE_DATABASE_URL`, `JOIN_CODE_KEY` and
-      `JOIN_CODE_KEY_PREVIOUS` from the offline copy; the GitHub environment holds no join-code
-      key.
+      the credential never goes on the previous host. Its "Join-code key" section says the rekey runs
+      from the operator's machine as this role, with `MAINTENANCE_DATABASE_URL`, `JOIN_CODE_KEY` and
+      `JOIN_CODE_KEY_PREVIOUS` from the offline copy; the GitHub environment holds no join-code key.
 - [x] Tests (integration): each step at, just before and just after its cutoff; defaults touch no
       answer and no account; owners and in-progress attempts are skipped; a notification naming
       an anonymised user is gone; a second run changes nothing; the dry run writes nothing; every
@@ -2138,12 +2139,12 @@ D-050) once T-R5.17a merged.
   the eligible attempts, 0.5 to 1.1 s at this size. No index was added (§13.6): the answers step reads
   `attempts_pkey` by keyset, and the owner check reads `assignments` by `created_by` without an index, 0.07 ms per
   account at 400 assignments. `EXPLAIN (ANALYZE, BUFFERS)` of each is in the pull request.
-- Not done here, by the owner: run `provision-db.sh` on Neon with `QUIZZIVY_MAINTENANCE_PASSWORD` (on a database
-  that is not local it touches only that role; QC found the first version resetting the other two, and
-  `scripts/ci/tests/provision-db.test.mjs` now pins that it does not), create the
-  `production-maintenance` environment with `MAINTENANCE_DATABASE_URL`, and leave `RETENTION_SWEEP_ENABLED` unset
-  until the first dry run has been read ([`operations.md`](Setup-Operations)). A local volume made before this task needs
-  `provision-db.sh` once ([`docs/team/environment.md`](Team-Environment)).
+- Not done here, by the owner: run `provision-db.sh` on the previous database with
+  `QUIZZIVY_MAINTENANCE_PASSWORD` (on a database that is not local it touches only that role; QC found
+  the first version resetting the other two, and `scripts/ci/tests/provision-db.test.mjs` now pins that
+  it does not), create the `production-maintenance` environment with `MAINTENANCE_DATABASE_URL`, and
+  leave `RETENTION_SWEEP_ENABLED` unset until the first dry run has been read ([`operations.md`](Setup-Operations)). A local
+  volume made before this task needs `provision-db.sh` once ([`docs/team/environment.md`](Team-Environment)).
 
 ---
 
@@ -2200,7 +2201,7 @@ whose score is withheld counts a removed answer as unanswered in "Bạn đã tr�
 ### T-R5.18 — Overview, nav summary and usage read models
 **Depends on:** T-R5.4, T-R5.12, D4's T-D4.31
 **Touches:** `server/internal/modules/dashboard/{domain/admin.go (new),application/query/{admin_overview,admin_summary,usage}.go (new),repositories/admin.go (new),http/admin.go (new)}`,
-`server/internal/platform/config/config.go` (`PLAN_*`), `fly.toml`, `.env.example`,
+`server/internal/platform/config/config.go` (`PLAN_*`), the previous host's config, `.env.example`,
 `api/openapi.yaml`, generated code
 **Size:** M
 **Done when:**
@@ -2265,8 +2266,8 @@ module's `AdminCredits`), `platform/config/plan.go` loads and validates `PLAN_*`
 - `aiCredits` is `{used, pool}` of the month, `pool` being the plan's credits plus those an Admin added.
   A viewer without `ai.credits.manage`, or an assistant that is off, gets null there and no credit-request
   row, and the AI module is not asked.
-- `fly.toml` lists the `PLAN_*` names and sets none, because the centre's plan is not decided; the
-  variables are described in [`docs/setup/operations.md`](Setup-Operations).
+- The previous host's config lists the `PLAN_*` names and sets none, because the centre's plan is not
+  decided; the variables are described in [`docs/setup/operations.md`](Setup-Operations).
 - `EXPLAIN (ANALYZE, BUFFERS)` of each aggregate, at the dev seed's volume and at 6,100 accounts, 200,000
   activity days, 94,000 attempts and 50,000 audit entries, is in the pull request. The slowest, the 14-day
   chart, takes 40 ms; no index was added.
@@ -3456,20 +3457,20 @@ bar, 2px tick, 6px bars); QC renders it with its own offline helper.
       `getPublicOrganization` and `getOrganizationLogo`, and for the `/join/preview` change, are in
       their PRs; T-R5.31 is green.
 - [ ] Production prerequisites before merging to `main`:
-  - Resend: `quizzivy.com` verified (SPF, DKIM, DMARC), open and click tracking off; Fly secret
-    `RESEND_API_KEY`; `SECRETS_KEY` present since T-R0.8;
-  - `fly.toml` `[env]`: `EMAIL_FROM`, `APP_URL`, optional `EMAIL_REPLY_TO`, `EMAIL_DAILY_LIMIT`
+  - Resend: `quizzivy.com` verified (SPF, DKIM, DMARC), open and click tracking off; the previous
+    host's secret `RESEND_API_KEY`; `SECRETS_KEY` present since T-R0.8;
+  - the previous host's config: `EMAIL_FROM`, `APP_URL`, optional `EMAIL_REPLY_TO`, `EMAIL_DAILY_LIMIT`
     (100 unless Thuong upgraded the Resend plan, O-R5.1) and any `PLAN_*` values;
-  - `./scripts/provision-db.sh "$NEON_ADMIN_URL"` run once, with `QUIZZIVY_MAINTENANCE_PASSWORD`, from a shell
-    that has not sourced `.env` (it leaves the other two roles' passwords as they are),
-    so `quizzivy_maintenance` exists before the grants migration;
+  - `./scripts/provision-db.sh` run once against the previous database's admin URL, with
+    `QUIZZIVY_MAINTENANCE_PASSWORD`, from a shell that has not sourced `.env` (it leaves the other
+    two roles' passwords as they are), so `quizzivy_maintenance` exists before the grants migration;
   - the GitHub environment `production-maintenance` holding `MAINTENANCE_DATABASE_URL` for that
     role; `RETENTION_SWEEP_ENABLED` left unset.
-- [ ] Rehearsed on a Neon branch of production: goose up with timings (the audit index build
-      recorded, `indisvalid` true, T-R5.12's `EXPLAIN` using it; `00131`'s time, a go/no-go;
+- [ ] Rehearsed on a branch of production on the previous database: goose up with timings (the audit
+      index build recorded, `indisvalid` true, T-R5.12's `EXPLAIN` using it; `00131`'s time, a go/no-go;
       the maintenance role's `USAGE` on `public`); the legacy join-code count is zero (T-R5.1);
-      `maintenance retention-sweep` as a dry run with the default settings reports the same event
-      count as `retain-integrity`'s dry run and no answers or accounts; the branch deleted.
+      `maintenance retention-sweep` as a dry run with the default settings reports the same event count
+      as `retain-integrity`'s dry run and no answers or accounts; the branch deleted.
 - [ ] Exam windows checked: no assignment closing within the deploy window.
 - [x] `work/redesign-r5` → `develop` (`--no-ff`); `release/0.12.0` cut with the release notes,
       the spec version confirmed and the NFR registry reviewed.
@@ -3494,8 +3495,8 @@ bar, 2px tick, 6px bars); QC renders it with its own offline helper.
       only then `RETENTION_SWEEP_ENABLED=true`.
 - [ ] Tag `v0.12.0`; back-merge `main` → `develop` by PR; close the R5 epic. Rollback is roll
       forward (70 §8).
-- [ ] Neon compute hours measured for the week after and recorded against NFR-A10 (PR-7): the
-      nightly sweep adds one wake a day.
+- [ ] The previous database's compute hours measured for the week after and recorded against NFR-A10
+      (PR-7): the nightly sweep adds one wake a day.
 - [ ] Hand-off: the `VITE_ORG_*` build values and repository variables stay as the Landing's
       contact source (R11) and the front door's fallback; R7 adds its templates to
       `platform/email` and extends content transfer to shares and question sets, and the
@@ -3518,7 +3519,7 @@ bar, 2px tick, 6px bars); QC renders it with its own offline helper.
   Users badge (`useAdminNavCounts.ts`, finished by T-R5.21), the deck comparisons of T-R5.21,
   T-R5.22b and T-R5.28b (T-R5.33's table in #753) with T-R5.28b's unit tests, T-R5.30's six (#751,
   no `data-scale` left), T-R5.32's five (#752) and T-R5.33's five (#753). The one left is T-R5.12's
-  `EXPLAIN` on a Neon branch of production, which the rehearsal below carries.
+  `EXPLAIN` on a branch of production on the previous database, which the rehearsal below carries.
 - **vi review.** Thuong approved the new `vi` keys, the four email templates included, on
   2026-10-19 at 23:33.
 - **Security.** The four open operations' leak reviews and the `/join/preview` one are ticked in
@@ -3538,24 +3539,24 @@ bar, 2px tick, 6px bars); QC renders it with its own offline helper.
     is unchanged.
   - `publish_snapshot_test.go` and `client.refresh.test.ts` are unchanged.
 - **Production prerequisites, done.** Thuong confirmed the Resend DNS records (SPF, DKIM, DMARC)
-  and `SECRETS_KEY` on 2026-10-19 at 23:33. `fly.toml`'s `[env]` on this branch already holds
+  and `SECRETS_KEY` on 2026-10-19 at 23:33. The previous host's config on this branch already holds
   `EMAIL_FROM`, `APP_URL`, `EMAIL_DAILY_LIMIT` (`100`), `EMAIL_SEND_RATE` and `APP_TIMEZONE`;
-  no `PLAN_*` value is set. On a Neon branch of production Thuong counted the live legacy join
-  codes (T-R5.1): 0, on 2026-10-19 at 23:40.
+  no `PLAN_*` value is set. On a branch of production on the previous database Thuong counted the live
+  legacy join codes (T-R5.1): 0, on 2026-10-19 at 23:40.
 - **The `/admin` alias.** Thuong searched seven days of production logs for `legacy_admin_path`
-  in Fly's log search on 2026-10-19 at 23:47: no line. The control search for `livez` matched on
-  all seven days (23:59).
+  in the previous host's log search on 2026-10-19 at 23:47: no line. The control search for `livez`
+  matched on all seven days (23:59).
 - **Go.** Thuong gave the go for `main` on 2026-10-19 at 23:42 and again ("Let's release") on
   2026-10-20 at 23:21. Tags `v0.11.10` and `v0.11.11` are pushed.
 - **Still owed by the owner before the merge to `main`:**
   - every CI step of 70 §8.1: CI runs them on the release PR, judged there, rather than locally;
-  - Resend's open and click tracking off, and the Fly secret `RESEND_API_KEY`;
+  - Resend's open and click tracking off, and the previous host's secret `RESEND_API_KEY`;
   - `provision-db.sh` for `quizzivy_maintenance`, and the `production-maintenance` environment's
     `MAINTENANCE_DATABASE_URL`, with `RETENTION_SWEEP_ENABLED` unset (`00139` stops without the
     role);
-  - the Neon-branch rehearsal: `goose up` with its timings, `00131`'s above all, since it holds
-    `app.users` while it backfills ([`deploy.md`](Setup-Deploy)); `audit_log_recent_idx` with `indisvalid` true and
-    T-R5.12's `EXPLAIN` of the audit log's first page using it;
+  - the rehearsal on a branch of the previous database: `goose up` with its timings, `00131`'s above
+    all, since it holds `app.users` while it backfills ([`deploy.md`](Setup-Deploy)); `audit_log_recent_idx` with
+    `indisvalid` true and T-R5.12's `EXPLAIN` of the audit log's first page using it;
     `has_schema_privilege('quizzivy_maintenance', 'public', 'USAGE')` true after `00139`, with no
     `WARNING` from its grants; and the retention sweep's dry run against `retain-integrity`'s;
   - the exam-window check.

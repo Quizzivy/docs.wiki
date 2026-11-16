@@ -1306,7 +1306,8 @@ would make `recordGroupAudioPlay` refuse, which §11.4 forbids).
 - [x] [`74-r4.md`](Plan-74-R4)'s open item ""Students can pause", "Matching" and "Not given"" and 70 §10's
       item on the content editor say that "Students can pause" is built: both name
       `allowPause`, this task and DG-183. DG-111's row in [`gaps.md`](Design-Gaps) says the same.
-- [ ] Rehearsed on a Neon branch of production; the timing goes in the release PR.
+- [ ] Rehearsed on a branch of production on the previous database; the timing goes in the release
+      PR.
 
 **As built:** the contract is `AudioPolicy.allowPause` (optional) and `StudentAudioPolicy` (all
 four required), which replaces `AudioPolicy` in `StudentQuestion.audio` and
@@ -1337,7 +1338,7 @@ listening question 30 cannot be paused, so T-D4.9 has one to compare. The import
 audio, so its default is the create default and has no code of its own. Spec v0.90 changes §7,
 §11.1, §13 and §15; [`20-data-model.md`](Plan-20-Data-Model) takes D-42 and §44; [`74-r4.md`](Plan-74-R4), 70 §10, [`40-open-items.md`](Plan-40-Open-Items)
 (O-R4.8) and DG-111's row in [`gaps.md`](Design-Gaps) name `allowPause`, T-D4.13 and DG-183 and say the engine and
-the switch follow. The Neon rehearsal is not done here: it belongs to T-D4.40's migration
+the switch follow. The branch rehearsal is not done here: it belongs to T-D4.40's migration
 rehearsal, with the other D4 migrations. No operation was added, `x-permission` is unchanged and
 `permissions.golden` and the isolation suite are untouched.
 

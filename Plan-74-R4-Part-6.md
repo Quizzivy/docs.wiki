@@ -14,7 +14,7 @@ versions, not names.
 - [ ] If R4 ships before v0.9.1 (73-r3.md, "Two versions"): [`73-r3.md`](Plan-73-R3) T-R3.1, T-R3.2 and
       T-R3.3 run here unchanged, each migration named with a working Down. Otherwise nothing: R3
       has no expand step for R4 to contract
-- [ ] The v0.9.1 items of [`73-r3.md`](Plan-73-R3)'s release checklist run inside v0.10.0's: the Neon rehearsal
+- [ ] The v0.9.1 items of [`73-r3.md`](Plan-73-R3)'s release checklist run inside v0.10.0's: the branch rehearsal
       of the two contract migrations, the seven days of production `legacy_admin_path` logs (read
       by Thuong), and the docs sweep
 - [ ] Nothing R4 itself expanded is contracted in R4; this file's release checklist hands R5 its
@@ -43,8 +43,8 @@ pull requests in the order B, C, A (A waits for production evidence only Thuong 
   `legacy_role_test.go` exempts exactly the directory of migration tests. The test that a review
   names a staff sitter by their own role goes with the field it asserted.
 - The production gate passed on 2026-10-11 (Thuong): both machines run v25, nothing older than
-  v0.8.0 since 2026-10-04, and the Neon rehearsal took 00105 in 469 ms with section A identical
-  before and after
+  v0.8.0 since 2026-10-04, and the rehearsal on the previous database took 00105 in 469 ms with
+  section A identical before and after
   (https://github.com/SekiroKenjii/Quizzivy/pull/486#issuecomment-6109429331).
 
 **As built, T-R3.2 (PR C, `00106_validate_ownership.sql`).**
@@ -84,10 +84,11 @@ pull requests in the order B, C, A (A waits for production evidence only Thuong 
   victim and fail where the migration proceeds; the caller retries it. [`docs/setup/deploy.md`](Setup-Deploy), "If it
   stops", names all three, and [`20-data-model.md`](Plan-20-Data-Model) §43 says why.
 - The production gate passed on 2026-10-11 (Thuong): both machines run v25, nothing older than
-  v0.8.0 since 2026-10-04, and the Neon rehearsal on a throwaway branch of production went from 79 to
-  106 with 00106 taking 798 ms, section A of `docs/setup/rehearsals/r4-ownership.sql` identical before
-  and after, all five constraints validated, no trigger or function left, and no constraint
-  unvalidated (https://github.com/SekiroKenjii/Quizzivy/pull/491#issuecomment-6109430067).
+  v0.8.0 since 2026-10-04, and the rehearsal on a throwaway branch of production on the previous
+  database went from 79 to 106 with 00106 taking 798 ms, section A of
+  `docs/setup/rehearsals/r4-ownership.sql` identical before and after, all five constraints
+  validated, no trigger or function left, and no constraint unvalidated
+  (https://github.com/SekiroKenjii/Quizzivy/pull/491#issuecomment-6109430067).
 
 ---
 
@@ -297,17 +298,19 @@ back to another font in a plain field.
 
 ## Release checklist
 
-**Decided 2026-10-12 (the owner):** v0.10.0 is released to Fly as v0.9.0 was. A step that needs
-infrastructure access this team does not have, or the owner's laptop, does not block it; each such
-line below says so. In particular:
-- **No Neon rehearsal on a branch of production.** The migrations passed up, down to 00079 and up
-  again on a seeded scratch database. The runbook is [`docs/setup/rehearsals/r4-neon-rehearsal.md`](Setup-R4-Neon-Rehearsal).
-- **The `api` record stays DNS only (grey) with `CLIENT_IP_HEADER = "Fly-Client-IP"`** (hotfix #431,
-  merged into R4 by #525). The DG-58 line below does nothing on a grey record and is struck: Signed-in
-  devices shows no location until the record is proxied and the header changed with it
-  ([`docs/setup/dns.md`](Setup-DNS)).
+**Decided 2026-10-12 (the owner):** v0.10.0 is released to the previous host as v0.9.0 was. A step
+that needs infrastructure access this team does not have, or the owner's laptop, does not block it;
+each such line below says so. In particular:
+- **No rehearsal on a branch of production on the previous database.** The migrations passed up,
+  down to 00079 and up again on a seeded scratch database. The database rehearsal of R4 was
+  written as its runbook.
+- **The `api` record stays DNS only (grey) with `CLIENT_IP_HEADER` naming the previous host's
+  client-address header** (hotfix #431, merged into R4 by #525). The DG-58 line below does nothing
+  on a grey record and is struck: Signed-in devices shows no location until the record is proxied
+  and the header changed with it ([`docs/setup/dns.md`](Setup-DNS)).
 - **The `/admin` alias stays** (T-R4.49 A to R5).
-- **The deploy target is Fly.** The VPS path (#434) is later work.
+- **The deploy target is the previous host.** The VPS path (#434) is later work. (Production moved
+  to the VPS on 2026-11-12; the previous host and database were retired on 2026-11-16.)
 
 **Status at the release (2026-10-12).** Ticked lines are done; the others say why not.
 - **CI.** Not repeated locally, as for v0.9.0: CI has been the full gate since 2026-10-04, every
@@ -322,11 +325,11 @@ line below says so. In particular:
 - **Security.** The release review's access lane passed the isolation suite (22 new operations),
   the credential limits, `STUDENT_SHARED` and `no-store`. Its fixes are #527. The `/me` and leak
   walks it asked for were added there.
-- **Not run, by the owner's decision.** The Neon rehearsal and `EXPLAIN` on a branch of production,
-  the exam-window and import-queue queries on production, and the Cloudflare step (the record is
-  grey).
-- **Left with the owner.** The phone smoke of the fixes, the v0.9.0 checks, and Neon compute hours
-  for the week after.
+- **Not run, by the owner's decision.** The rehearsal and `EXPLAIN` on a branch of production on the
+  previous database, the exam-window and import-queue queries on production, and the Cloudflare step
+  (the record is grey).
+- **Left with the owner.** The phone smoke of the fixes, the v0.9.0 checks, and the previous
+  database's compute hours for the week after.
 - **Hand-offs.** Recorded in the ledger and in [`40-open-items.md`](Plan-40-Open-Items) (O-R4.21 to O-R4.23); R5's and
   R6's planning take them.
 - **Deploy.** The first deploy (`4abfe63d`, run 38238171020) applied 00080 to 00106 and started
@@ -350,18 +353,19 @@ line below says so. In particular:
       `/me/notifications`, the result's class average and the note to students; the
       credential-limit test lists `resetStudentsPasswords` and `listClasses`; the
       `STUDENT_SHARED` escalation case passes; `/me/*` responses are `no-store`
-- [ ] Migrations rehearsed on a Neon branch of production: timings recorded; questions with more
-      than eight options reported; the number of legacy join codes to rotate recorded; with
-      T-R4.49, the two contract migrations rehearsed and the `legacy_admin_path` count read
-- [ ] On the same Neon branch, `EXPLAIN (ANALYZE)` of `getTeacherSummary` and `getDashboard`
+- [ ] Migrations rehearsed on a branch of production on the previous database: timings recorded;
+      questions with more than eight options reported; the number of legacy join codes to rotate
+      recorded; with T-R4.49, the two contract migrations rehearsed and the `legacy_admin_path`
+      count read
+- [ ] On the same branch, `EXPLAIN (ANALYZE)` of `getTeacherSummary` and `getDashboard`
       for a teacher with the most attempts shows the five indexes T-R4.19 names (QA-F1-3, PR #397)
 - [ ] Exam windows checked: no assignment closing within the deploy window
 - [ ] No import run is queued or running at the deploy: `word-pipeline-v3` retires a v2 run,
       which fails `PIPELINE_RETIRED` after the ten-minute grace and is retried by its teacher
 - [ ] ~~Cloudflare "Add visitor location headers" enabled before the deploy (DG-58)~~ struck: the
       record is grey (above); `.env.example`
-      and Fly config carry `MEDIA_OWNER_QUOTA_MIB`; `VITE_RICH_QUESTION_EDITOR` is gone from
-      `.env.example` and from the Pages build's variables
+      and the previous host's config carry `MEDIA_OWNER_QUOTA_MIB`; `VITE_RICH_QUESTION_EDITOR` is
+      gone from `.env.example` and from the Pages build's variables
 - [ ] Deploy API, then Pages; the API log shows `legacy_join_codes_rotated` with the rehearsed
       count; smoke `/healthz`, `/livez`, a sign-in as the owner (lands on `/teacher`) and as a
       student; the owner builds, publishes and assigns a test, writing one prompt with a table
@@ -402,8 +406,8 @@ line below says so. In particular:
 - [ ] Hand-off to R6: T-R6.13's `tfng` mapping covers pasted text as it covers files; the
       builder's "Matching" and "Include “Not given”" (DG-113); images and audio inside a prompt
       or an explanation, if Thuong confirms the open item's default (DG-109)
-- [ ] Neon compute hours measured for the week after the release and recorded against NFR-A10
-      (PR-7)
+- [ ] The previous database's compute hours measured for the week after the release and recorded
+      against NFR-A10 (PR-7)
 - [ ] `release/0.10.0` → `main` `--no-ff` with Thuong's go; tag `v0.10.0`; back-merge to
       `develop`
 

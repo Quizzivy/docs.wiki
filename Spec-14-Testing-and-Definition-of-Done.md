@@ -26,7 +26,7 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 - [ ] All strings via `t()`, keys in both `vi` and `en`
 - [ ] Keyboard-operable
 - [ ] Tests added/updated per the levels above
-- [ ] Any DDL reviewed against §13 and the Neon skill
+- [ ] Any DDL reviewed against §13 and the `postgres-best-practices` skill
 - [ ] Any new public (unauthenticated) endpoint is rate-limited and leaks nothing (§6.5)
 - [ ] No new dependency without a stated reason in the PR description
 

@@ -375,7 +375,7 @@ token's claim).
 - **v0.10.0 shipped without the production-branch rehearsal**, by the owner's decision of 2026-10-12,
   as v0.9.0 did: every migration passed up, down to 00079 and up again on a seeded scratch database
   (0.17 s in all), and none rewrites a table. The runbook for the rehearsal is
-  [`docs/setup/rehearsals/r4-neon-rehearsal.md`](Setup-R4-Neon-Rehearsal), for the day it is run.
+  [`docs/setup/rehearsals/r4-neon-rehearsal.md`](Api-Docs-Setup-Rehearsals-R4-Neon-Rehearsal), for the day it is run.
 
 ### Rolling v0.10.0 back
 
@@ -794,7 +794,7 @@ QC-R6B-5). This is one more reason to roll forward rather than back.
 
 ### Rehearsing v0.13.0 on a Neon branch
 
-The rules of [`docs/setup/rehearsals/r4-neon-rehearsal.md`](Setup-R4-Neon-Rehearsal) hold: a **branch** of production, never the
+The rules of [`docs/setup/rehearsals/r4-neon-rehearsal.md`](Api-Docs-Setup-Rehearsals-R4-Neon-Rehearsal) hold: a **branch** of production, never the
 production endpoint; `quizzivy_migrate` on the branch's **direct** host (no `-pooler`), port
 5432; the connection string in the shell's environment only; a checkout of `release/0.13.0`;
 the branch deleted at the end. If your shell sets `PGHOST` or `PGPORT` for local development,

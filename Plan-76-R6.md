@@ -48,7 +48,7 @@ band, rubric, part and skill tiles, and mapped by the Word import where the deck
 - `publish_snapshot_test.go` and the other four canaries pass untouched.
 - A new live spec takes a paper of every type from authoring to result.
 - E2E 9 passes, extended to that paper and to the result-only keys.
-- The migrations pass goose up/down/up and are rehearsed on a Neon branch.
+- The migrations pass goose up/down/up and are rehearsed on a branch of the previous database.
 - The engine's new types and the band result match the deck at the five widths.
 - The release ships to production as `v0.13.0`.
 
@@ -226,8 +226,8 @@ band, rubric, part and skill tiles, and mapped by the Word import where the deck
 - [x] `constraints_test.go` covers each CHECK and FK: an item keyed to another question's option
       fails, a band of 6.25 fails, and a band without `manual_score` fails.
 - [x] `privileges_test.go` asserts that the app role cannot UPDATE the two frozen tables.
-- [ ] goose up/down/up passes. The migrations are rehearsed on a Neon branch of production, and
-      the `CONCURRENTLY` and `VALIDATE` timings go in the PR.
+- [ ] goose up/down/up passes. The migrations are rehearsed on a branch of production on the
+      previous database, and the `CONCURRENTLY` and `VALIDATE` timings go in the PR.
 - [x] [`20-data-model.md`](Plan-20-Data-Model) gains these sections and their deviations: matching reuses options,
       and bands are stored beside points.
 
@@ -319,7 +319,7 @@ change is additive.
       with field `prompt` or `explanation`, a composite FK onto `media_assets (id, kind)`
       `ON DELETE RESTRICT`, cascade from the question, an index on the asset, and
       `REVOKE UPDATE` on the frozen table. Down refuses while a row exists. The release
-      checklist's Neon rehearsal includes it.
+      checklist's branch rehearsal includes it.
 - [x] `questions/repositories.WriteMediaReferences` makes a question's rows exactly what its
       prose names, in the transaction that writes the content; the bank write calls it.
 - [x] The media readers treat a row like the question's attached media or a group's material:
@@ -1025,9 +1025,9 @@ Scope is DG-202's list only: no generation of matching or essay, and no media (D
 - [x] The five canaries pass, and their files are untouched against `develop`.
 - [x] Security: the isolation suite passes, E2E 9 passes as extended, and no public operation
       was added.
-- [ ] All ten migrations (00145 to 00154) are rehearsed on a Neon branch of production, including the enum
-      additions, the two `CONCURRENTLY` indexes and each `VALIDATE`. Timings go in the release
-      PR.
+- [ ] All ten migrations (00145 to 00154) are rehearsed on a branch of production on the previous
+      database, including the enum additions, the two `CONCURRENTLY` indexes and each `VALIDATE`.
+      Timings go in the release PR.
 - [ ] The deploy window is outside exam windows (query production assignments) and outside
       import hours. The worker and the API run the same binary, so an import in review during
       the switch is read by one version or the other, never both.
@@ -1060,7 +1060,7 @@ Scope is DG-202's list only: no generation of matching or essay, and no media (D
 - **The first box stays open.** The release ticks the Done-when boxes of T-R6.1a, T-R6.1b,
   T-R6.2, T-R6.2b, T-R6.9a, T-R6.9b, T-R6.10 (the canary runs, in #780 and #788) and T-R6.13,
   which their merged PRs (#767, #769, #768, #772, #779, #786, #795, #807, #780, #788, #774, #783)
-  met and QC cleared, and T-R6.14's `pnpm e2e:live` box (below). Three stay open: T-R6.1b's Neon
+  met and QC cleared, and T-R6.14's `pnpm e2e:live` box (below). Three stay open: T-R6.1b's branch
   rehearsal (the box below), T-R6.10's deck comparison (QC compared papers s1 and s9 at the five
   widths for #780 and #788, not s2 as a whole), and T-R6.16's (Generate's tfng chip was compared
   at 360, 1024 and 1280, not 768 and 1440).
@@ -1072,8 +1072,8 @@ Scope is DG-202's list only: no generation of matching or essay, and no media (D
   E2E 9, extended to the every-type paper and the result-only keys, is in the live run. The
   contract adds no path and no `operationId` against `main`, so no public operation was added.
 - **Still owed by the owner before the merge to `main`:**
-  - the Neon-branch rehearsal of `00145` to `00154` ([`deploy.md`](Setup-Deploy), "Rehearsing v0.13.0 on a Neon
-    branch"), with the per-file times in the release PR, `00153`'s above all;
+  - the rehearsal of `00145` to `00154` on a branch of the previous database ([`deploy.md`](Setup-Deploy), the
+    v0.13.0 rehearsal), with the per-file times in the release PR, `00153`'s above all;
   - the exam-window and import check, and a look for long transactions just before the merge
     ([`deploy.md`](Setup-Deploy), "Rolling out v0.13.0");
   - the go; then the deploy, the smoke, the back-merge and the tag, as the box above lists.

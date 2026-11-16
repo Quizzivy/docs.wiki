@@ -1126,7 +1126,7 @@ and `max_words smallint` to `questions` and `test_version_questions` (D-63):
 Both tables hold rows, so each CHECK is added `NOT VALID` and then validated, the pattern every populated table
 gets (§13). Each file runs in one transaction, so the `ADD COLUMN`'s `ACCESS EXCLUSIVE` lock is held through the
 `VALIDATE`: the pattern buys no weaker lock here, and the scan reads a centre's bank, where the column is NULL on
-every row. It keeps the two steps apart, so the Neon rehearsal times each, and it is already the shape a table too
+every row. It keeps the two steps apart, so the rehearsal on a branch of the previous database times each, and it is already the shape a table too
 large to scan under that lock would need, split across two files. Each file sets `lock_timeout = '5s'` in its Up and
 its Down, so a lock it cannot get fails the deploy at once, to be run again, rather than queueing every writer behind it (as
 `00103` does). The Downs refuse while either table holds a value, since an older binary would mark a choose-N

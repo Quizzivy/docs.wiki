@@ -486,7 +486,7 @@ each with its reason. Item 8 came from T-D4.10a, items 9 and 10 from the Tech Le
    (at most five: up to four tagging calls and one that judges duplicates) under a 45-second context
    (`Service.CleanupBudget`), and ends with one `Finish`. The settlement and the read of what is left
    share one 10-second deadline of their own, so a pass ends inside 55 seconds, under the 60-second
-   idle timeout of Fly's proxy, which would answer 502 for a request that was already settled. Tags are asked of the first 200 questions that have none (the contract's own
+   idle timeout of the previous host's proxy, which would answer 502 for a request that was already settled. Tags are asked of the first 200 questions that have none (the contract's own
    `maxItems`), 50 to a call so each answer fits `MaxTokens` 3,000, and each call carries the 30 tags
    the bank uses most so a suggestion reuses them. A tagging call sends only its 50 questions.
 

@@ -36,7 +36,8 @@ tree is deleted and `router-chunks.test.ts` passes with its regexes updated, not
 active join code in production uses the legacy lookup; the pasted-text count fixture passes in
 the Go and the web suite (T-R4.56, T-R4.57); the five canaries are green and untouched;
 every CI step of 70 §8 is green in GitHub CI on every pull request, and once locally, in order,
-at T-R4.52; released as `v0.10.0`, and Neon compute hours are measured for the week after (PR-7).
+at T-R4.52; released as `v0.10.0`, and the previous database's compute hours are measured for the
+week after (PR-7).
 
 **Schema changes** (numbers assigned at merge; none indexes a populated table, so none is
 `-- +goose NO TRANSACTION`; every new column on a populated table is nullable or has a constant
@@ -93,8 +94,8 @@ of its Source control. Close-out (T-R4.48–T-R4.52) comes last. Branches are
   "Closes in 1 hour", "due tomorrow", "opened" and "result ready after close" are inserted
   idempotently by `GET /me/summary` and `GET /me/notifications`, at most once per five minutes per
   user. An in-app item only matters while its reader is in the app, and a background timer would
-  wake Neon at every threshold of every assignment (the #134/#143 lesson). R7 adds the email
-  channel, and with it the first in-API notification scheduler.
+  wake the previous database at every threshold of every assignment (the #134/#143 lesson). R7 adds
+  the email channel, and with it the first in-API notification scheduler.
 - **Submission notifications are one row per assignment per 15-minute bucket, upserted at submit
   time.** That is the deck's "Grouped every 15 minutes" without a flush job.
 - **Legacy join codes are rotated by an idempotent job at API start-up, not by a manual

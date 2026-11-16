@@ -80,7 +80,8 @@ other and can run beside T-R2.3 to T-R2.8.
 - **Migrations are safe to roll out.**
   - The old-binary insert test is green.
   - Migrations pass up, down, up.
-  - The Neon rehearsal on a production branch is recorded.
+  - The rehearsal on a branch of production on the previous database is
+    recorded.
 - **The rest of CI and the live join test pass.**
   - Every CI step passes locally, in order (70 §8).
   - The live test in which thirty students join from one address is green.
@@ -172,7 +173,8 @@ other and can run beside T-R2.3 to T-R2.8.
   forgets the entry at once. A disable or a matrix edit therefore applies on
   the next request on that machine, and within 10 seconds on any other. This
   keeps autosave and the monitor's polling from adding a query per request,
-  which would keep Neon awake (PR-7).
+  which would keep the previous database awake (PR-7). The previous host and
+  database were retired on 2026-11-16; production moved to a VPS on 2026-11-12.
 - **In R2 the session epoch moves only on disable and on a staff password
   reset.** Those are the only R2 operations that must end live sessions at
   once. R5's "Sign out everywhere" and role changes will also move it.
@@ -2050,8 +2052,8 @@ other and can run beside T-R2.3 to T-R2.8.
     once)", and §15 has no getJoinCode line.
 - [ ] [`operations.md`](Setup-Operations) gains a "Join-code key" section:
   - **Generate** it with `openssl rand -base64 32`.
-  - **Store** it as a Fly secret, with an offline copy in the owner's
-    password manager.
+  - **Store** it as a secret on the previous host, with an offline copy in
+    the owner's password manager.
   - **Where the rekey runs:** from the operator's machine, never from a
     scheduled workflow. The operator supplies `JOIN_CODE_KEY` and
     `JOIN_CODE_KEY_PREVIOUS` to `cmd/maintenance` from the offline copy,
@@ -2513,8 +2515,8 @@ other and can run beside T-R2.3 to T-R2.8.
     NFR-S07 keeps expiry, `max_uses` and rotation, and points to S18 for
     storage.
   - **AGENTS.md** also says that `make test-api`'s end-to-end tier needs
-    MinIO. [`docs/setup/dns.md`](Setup-DNS) already listed `JOIN_CODE_KEY` among the Fly
-    secrets (T-R2.14a) and is unchanged.
+    MinIO. [`docs/setup/dns.md`](Setup-DNS) already listed `JOIN_CODE_KEY` among the
+    previous host's secrets (T-R2.14a) and is unchanged.
   - **Beyond the Touches list.** [`17-word-import.md`](Plan-17-Word-Import) and
     [`18-word-import-ux.md`](Plan-18-Word-Import-UX) give the capabilities API as
     `/teacher/imports/capabilities`, and [`75-r5.md`](Plan-75-R5) describes the last-admin
@@ -2612,12 +2614,13 @@ other and can run beside T-R2.3 to T-R2.8.
       eight indexes are valid, and the catalogue holds 22 keys and 4
       built-in roles.
   - **Before `main`, done on 2026-10-03** once Thuong delegated the release
-    and set up the Fly and Neon CLIs:
+    and set up the CLIs of the previous host and database:
     - `permissions.golden` was read against 70 §4.1, all 97 operations, and
       agrees with it.
-    - The Neon rehearsal ran with `r2.sql` (release checklist, item 2).
-    - `JOIN_CODE_KEY` was generated and staged as a Fly secret, with a copy
-      left in a file for Thuong's password manager.
+    - The rehearsal on the previous database ran with `r2.sql` (release
+      checklist, item 2).
+    - `JOIN_CODE_KEY` was generated and staged as a secret on the previous
+      host, with a copy left in a file for Thuong's password manager.
 
 ---
 
@@ -2626,13 +2629,14 @@ other and can run beside T-R2.3 to T-R2.8.
 70 §8 applies in full. For R2 specifically:
 
 1. **Prerequisites before merging to `main`.**
-   - The `JOIN_CODE_KEY` Fly secret is set; the deploy preflight fails
-     otherwise.
+   - The `JOIN_CODE_KEY` secret is set on the previous host; the deploy
+     preflight fails otherwise.
    - An offline copy of the key is stored.
    - `JOIN_CODE_KEY_PREVIOUS` is unset.
-2. **Neon branch rehearsal (mandatory).** On a branch of production, run
-   `goose up` as `quizzivy_migrate`, then `docs/setup/rehearsals/r2.sql`, and
-   record the timings. Delete the branch afterwards. The script must show:
+2. **Branch rehearsal (mandatory).** On a branch of production on the previous
+   database, run `goose up` as `quizzivy_migrate`, then
+   `docs/setup/rehearsals/r2.sql`, and record the timings. Delete the branch
+   afterwards. The script must show:
    - no user without `role_id`;
    - every v0.7.0 admin as an Admin, and the Student count unchanged;
    - no NULL in any owner column, and every owner holding the Admin role;
@@ -2640,8 +2644,8 @@ other and can run beside T-R2.3 to T-R2.8.
    - the count of active legacy join codes (`lookup_scheme = 1`, unrevoked,
      unexpired), recorded because R4 rotates them;
    - `pg_index.indisvalid` true for all eight new indexes.
-   - As run on 2026-10-03, on a Neon branch of production taken at 10:11 ICT
-     and deleted afterwards:
+   - As run on 2026-10-03, on a branch of production on the previous database,
+     taken at 10:11 ICT and deleted afterwards:
      - `goose up` took 10.7 s for `00054` to `00078`; the slowest file was
        `00054` at 1.5 s.
      - Section A was identical before and after. Every "must be 0" check
@@ -2677,8 +2681,8 @@ other and can run beside T-R2.3 to T-R2.8.
    - 401 and 403 rates: a mis-mapped permission shows as `FORBIDDEN` on a
      staff operation;
    - `legacy_admin_path` counts, which should fall;
-   - Neon compute hours against the week before (the principal cache;
-     PR-7).
+   - The previous database's compute hours against the week before (the
+     principal cache; PR-7).
 7. **Release notes** (`docs(release): v0.8.0`):
    - Nothing looks different.
    - Teaching API paths moved to `/teacher/*`; the old paths are served until

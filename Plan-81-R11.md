@@ -119,10 +119,10 @@ infrastructure (T-R11.2) is prepared in parallel and switched on at release. The
   `quizzivy_signed_in=1; Domain=quizzivy.com; Path=/; Secure; SameSite=Lax` (not `HttpOnly`,
   holding no identity), with the refresh cookie's lifetime, whenever it sets the refresh cookie.
   It clears the hint on logout and on every refused refresh. The Landing calls `/auth/refresh`
-  only when the hint is present. Probing on every visit would wake Neon for every anonymous
-  visitor and crawler, and rotate tokens against open app tabs. A `localStorage` flag cannot work,
-  because it is per origin. The hint is a performance hint, never an authorisation signal: the
-  refresh cookie still decides.
+  only when the hint is present. Probing on every visit would reach the database for every
+  anonymous visitor and crawler, and rotate tokens against open app tabs. A `localStorage` flag
+  cannot work, because it is per origin. The hint is a performance hint, never an authorisation
+  signal: the refresh cookie still decides.
 - **The cross-origin refresh race is the residual R-06 already accepts.** Two tabs on different
   origins refreshing at the same moment can trip reuse detection, exactly as two tabs on one
   origin can today. The hint keeps anonymous visits off `/auth/refresh`, so the apex adds no new
@@ -132,10 +132,10 @@ infrastructure (T-R11.2) is prepared in parallel and switched on at release. The
   reads build-time `VITE_ORG_*` values, not R5's organization settings: R1's `VITE_ORG_NAME` and
   `VITE_ORG_FRONT_DESK_PHONE`, and `VITE_ORG_EMAIL` and `VITE_ORG_ADDRESS`, which T-R11.4b adds.
   R5 keeps these build values as the Landing's source and the front door's fallback. A public
-  read of those settings would reach the database on every visit, and a crawler would keep Neon
-  awake. The cost is that editing the contact details in Admin settings reaches the Landing at
-  the next build (O-R11.4). The consultation submit and the `/status` page are the only calls,
-  each on an explicit action.
+  read of those settings would reach the database on every visit, a crawler's included. The cost
+  is that editing the contact details in Admin settings reaches the Landing at the next build
+  (O-R11.4). The consultation submit and the `/status` page are the only calls, each on an
+  explicit action.
 - **The app host keeps probing the session without a hint.** Users signed in before v1.0 hold a
   refresh cookie but no hint until their next refresh. Gating the app host on the hint would sign
   them all out. Only the Landing route is gated.
@@ -217,12 +217,13 @@ leak review, in the API's pull request).
 
 ### T-R11.1 — The session hint cookie
 **Depends on:** —
-**Touches:** `server/internal/modules/identity/http/{cookie.go,auth.go,google.go}`, R5's set-password completion handler, `server/internal/platform/config/config.go`, `server/internal/platform/config/tests/`, `server/internal/modules/identity/http/tests/cookie_test.go`, `api/openapi.yaml` (the `Set-Cookie` descriptions on login, Google sign-in, refresh, logout and set-password), generated code, `.env.example`, `fly.toml`
+**Touches:** `server/internal/modules/identity/http/{cookie.go,auth.go,google.go}`, R5's set-password completion handler, `server/internal/platform/config/config.go`, `server/internal/platform/config/tests/`, `server/internal/modules/identity/http/tests/cookie_test.go`, `api/openapi.yaml` (the `Set-Cookie` descriptions on login, Google sign-in, refresh, logout and set-password), generated code, `.env.example`, Quizzivy/infra `vps/app.env`
 **Size:** S
 **Done when:**
 - [ ] Config `SESSION_HINT_COOKIE_DOMAIN`: a bare domain (no scheme, port or path; startup refuses
       anything else). Empty means a host-only cookie, which is what local development on
-      `localhost` needs. `.env.example` documents it, and `fly.toml` sets `quizzivy.com`.
+      `localhost` needs. `.env.example` documents it, and Quizzivy/infra `vps/app.env` sets
+      `quizzivy.com`.
 - [ ] `sessionHintCookie` builds `quizzivy_signed_in=1` with `Path=/`, the configured `Domain`,
       `Secure` from `REFRESH_COOKIE_SECURE`, `SameSite=Lax`, no `HttpOnly`, and `Max-Age` equal
       to the refresh TTL. `clearSessionHintCookie` sets the same attributes with `Max-Age=-1`.
@@ -241,7 +242,7 @@ leak review, in the API's pull request).
 
 ### T-R11.2 — The apex as a second origin
 **Depends on:** T-R11.1
-**Touches:** `fly.toml` (`CORS_ALLOWED_ORIGINS`, `GOOGLE_REDIRECT_URI`, `SESSION_HINT_COOKIE_DOMAIN`), `server/internal/platform/httpx/tests/cors_test.go`, `web/public/{_headers,robots.txt (new),sitemap.xml (new)}`, `.github/workflows/deploy.yml` (`VITE_LANDING_HOST`, `VITE_PUBLIC_ORIGIN`), `.env.example`, `scripts/{verify-deployment.mjs,verify-google.sh}`, `web/playwright.config.ts` (the `live` project ignores the apex spec), `web/tests/support/apex/playwright.config.ts` (new, the `live-apex` project), `web/vite.config.ts` (`preview.allowedHosts`), `web/package.json` (`e2e:live-apex`), `.gitignore` (`dist-apex/`), `.github/workflows/ci.yml` (the `e2e-live` job's second API and apex step), `web/tests/e2e/apex.live.spec.ts` (new), [`docs/setup/dns.md`](Setup-DNS), [`docs/plan/00-overview.md`](Plan-00-Overview) §4.1, [`docs/plan/30-risks.md`](Plan-30-Risks) (R-07)
+**Touches:** Quizzivy/infra `vps/app.env` (`CORS_ALLOWED_ORIGINS`, `GOOGLE_REDIRECT_URI`, `SESSION_HINT_COOKIE_DOMAIN`), `server/internal/platform/httpx/tests/cors_test.go`, `web/public/{_headers,robots.txt (new),sitemap.xml (new)}`, `.github/workflows/deploy.yml` (`VITE_LANDING_HOST`, `VITE_PUBLIC_ORIGIN`), `.env.example`, `scripts/{verify-deployment.mjs,verify-google.sh}`, `web/playwright.config.ts` (the `live` project ignores the apex spec), `web/tests/support/apex/playwright.config.ts` (new, the `live-apex` project), `web/vite.config.ts` (`preview.allowedHosts`), `web/package.json` (`e2e:live-apex`), `.gitignore` (`dist-apex/`), `.github/workflows/ci.yml` (the `e2e-live` job's second API and apex step), `web/tests/e2e/apex.live.spec.ts` (new), [`docs/setup/dns.md`](Setup-DNS), [`docs/plan/00-overview.md`](Plan-00-Overview) §4.1, [`docs/plan/30-risks.md`](Plan-30-Risks) (R-07)
 **Size:** M
 **Done when:**
 - [ ] `CORS_ALLOWED_ORIGINS` is exactly `https://app.quizzivy.com,https://quizzivy.com`: credentialed
@@ -562,8 +563,8 @@ leak review, in the API's pull request).
         `VITE_ORG_ADDRESS` and `VITE_ORG_EMAIL`)
       - what the form collects, and why: a call back about courses and a placement test
       - the legal basis: consent, under Decree 13/2023/ND-CP
-      - who handles it: the centre's advisers and admins, and the processors (Fly.io, Neon,
-        Cloudflare, Resend), with where they store it
+      - who handles it: the centre's advisers and admins, and the processors (the server in Ho Chi
+        Minh City, Cloudflare, Resend), with where they store it
       - retention: 12 months, then automatic deletion
       - rights: to access, correct or delete, and to withdraw consent, through the contact email
       - that nothing is collected about a child
@@ -856,10 +857,10 @@ leak review, in the API's pull request).
       - E2E 9 passes with its key list unchanged
       - the leak review of `/public/leads` and the full public review are in their PRs
       - the rate-limit suite passes, and the open-operation pin names the new operation
-- [ ] Both migrations are rehearsed on a Neon branch of production.
+- [ ] Both migrations are rehearsed on a copy of the production database.
 - [ ] Before the deploy (Thuong):
       - `SESSION_HINT_COOKIE_DOMAIN`, the second `GOOGLE_REDIRECT_URI` and the new CORS origin are
-        in `fly.toml`
+        in Quizzivy/infra `vps/app.env`
       - the Google console lists both redirect URIs (`verify-google.sh`)
       - `VITE_LANDING_HOST` and `VITE_PUBLIC_ORIGIN` are set for the Pages build
       - the repository variables `VITE_ORG_EMAIL` and `VITE_ORG_ADDRESS` are set, and R1's
@@ -886,8 +887,7 @@ leak review, in the API's pull request).
       - the consultation form, the privacy notice, and how long requests are kept
       - accessibility and speed work
       - where to set who receives consultation emails
-- [ ] T-R11.14's docs are in the release. Neon compute hours are measured for the week after
-      (PR-7), to confirm that the Landing adds none.
+- [ ] T-R11.14's docs are in the release.
 
 ## Open items
 
@@ -896,12 +896,13 @@ leak review, in the API's pull request).
   No. 91/2025/QH15, in force since 2026-01-01 and read in law firms' summaries, not in the text,
   where this file named Decree 13/2023/ND-CP; it says requests are kept on Quizzivy's server in
   Ho Chi Minh City, with encrypted backups at Cloudflare and email through Resend, where this file
-  listed Fly.io, Neon, Cloudflare and Resend; and it promises no time to answer a request. Its
-  version is `2026-11`, the only value the contract accepts, and the day it took effect is a
-  stand-in to set when the Landing opens (`PRIVACY_NOTICE` in `web/src/features/landing/site.ts`).
-  Whether the backups and the email, handled abroad, need a cross-border transfer dossier, and the
-  final wording, are Thuong's call with whoever advises the centre. A changed notice is a new
-  version: a new value in the contract's `PrivacyNoticeVersion` and in `PRIVACY_NOTICE`.
+  listed the previous host and database, Cloudflare and Resend; and it promises no time to answer
+  a request. Its version is `2026-11`, the only value the contract accepts, and the day it took
+  effect is a stand-in to set when the Landing opens (`PRIVACY_NOTICE` in
+  `web/src/features/landing/site.ts`). Whether the backups and the email, handled abroad, need a
+  cross-border transfer dossier, and the final wording, are Thuong's call with whoever advises the
+  centre. A changed notice is a new version: a new value in the contract's `PrivacyNoticeVersion`
+  and in `PRIVACY_NOTICE`.
 - **O-R11.2 — Testimonials.** No quote ships without the person's recorded consent. Default: the
   section is hidden until Thuong supplies consented quotes.
 - **O-R11.3 — A privacy notice for learner accounts.** D18 covers leads. Accounts, attempts and

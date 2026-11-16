@@ -6,7 +6,7 @@ Full DDL for every table in §13, expanded from the sketches. Every foreign key
 has a decided `ON DELETE`, every index has a reason, and every deviation from the
 §13.3 sketch is flagged with `[D-nn]` and justified in §12 of this document.
 
-Governed by the Neon `postgres-best-practices` skill (schema-design, indexing)
+Governed by the `postgres-best-practices` skill (schema-design, indexing)
 and the PostgreSQL 18 docs (§13.1). PG18-specific constructs cite their docs
 section. Verified behaviour is recorded in [`00-overview.md`](Plan-00-Overview) §1.
 
