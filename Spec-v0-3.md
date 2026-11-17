@@ -26,6 +26,10 @@
 **Version:** 0.121 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
+**Changes pending (next release)**
+
+- §10.2 Fullscreen is left on every way out of the paper and entered again on every way in (the owner, 2026-11-17): the ✕ and any navigation away leave it, as a submit of any kind already did; Home's "Tiếp tục làm bài" enters it when the paper asks for it; an intro start the server refuses leaves the fullscreen its click entered (Quizzivy/web#144).
+
 **Changes pending (R7, v0.14.0)**
 
 R7, collaboration ([`docs/plan/77-r7.md`](Plan-77-R7)): sharing between teachers, Messages and the email channel. T-R7.25 records the release's tasks below; the release PR numbers the version (§18).
