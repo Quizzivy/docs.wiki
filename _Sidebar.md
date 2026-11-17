@@ -54,6 +54,7 @@
 - [75 R5: Admin console and email (v0.12.0)](Plan-75-R5)
 - [76 R6: Question types and scoring (v0.13.0)](Plan-76-R6)
 - [77 R7: Collaboration (v0.14.0)](Plan-77-R7)
+- [77f F1: Assignment modes](Plan-77f-F1-Assignment-Modes)
 - [78 R8: Schedule (v0.15.0)](Plan-78-R8)
 - [79 R9: Insights (v0.16.0)](Plan-79-R9)
 - [80 R10: Learn (v0.17.0)](Plan-80-R10)
