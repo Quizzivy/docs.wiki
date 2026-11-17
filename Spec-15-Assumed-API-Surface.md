@@ -29,6 +29,13 @@ POST   /auth/set-password               {token,newPassword} → {accessToken,use
                                           cookie; 410 SET_PASSWORD_LINK_INVALID, 422 PASSWORD_SIGN_IN_DISABLED,
                                           400 VALIDATION_FAILED on the password rules; 60/min and 600/h per
                                           address, 10/h per token
+POST   /public/email-events             Resend's webhook (R7): svix-id, svix-timestamp, svix-signature headers and
+                                          the event as sent → 204, or 401 for a delivery whose signature, over the
+                                          body as it arrived with RESEND_WEBHOOK_SECRET, fails or is more than five
+                                          minutes old; both empty, whatever the event says. A hard bounce or a
+                                          complaint for an address Quizzivy holds lists it (§13.3); every other
+                                          event is accepted and ignored. 501 without the secret; 413 over 64 KiB;
+                                          120/min per IP, counted before the signature
 
 # authenticated
 POST   /auth/logout
@@ -46,10 +53,13 @@ GET    /me/notifications?before=&limit=&audience= → {items: [Notification], ne
                                           due-time notifications first, at most once in 5 minutes
 POST   /me/notifications/read           {ids?, audience?} (1 to 100; absent means all; audience narrows
                                           both to that console's kinds) → 204 whatever matched
-GET    /me/summary?audience=            → {unreadNotifications}, of one console's kinds when audience
-                                          is given; writes the due-time notifications first
-GET    /me/notification-preferences     → the five switches [{event,inApp,email}]
-PUT    /me/notification-preferences     the five switches, each once → the stored switches
+GET    /me/summary?audience=            → {unreadNotifications, unreadMessages}, the count of one console's kinds
+                                          when audience is given; unreadMessages is the student's Messages (0 for
+                                          staff); writes the due-time notifications first
+GET    /me/notification-preferences     → the seven switches [{event,inApp,email}] (R7: message.received and
+                                          summary.weekly join R4's five)
+PUT    /me/notification-preferences     the seven switches, each once → the stored switches; a student's email is
+                                          stored as their inApp
 PUT    /me/avatar                      multipart file (PNG or JPEG, at most 2 MiB, each side 200–2048 px,
                                           a JPEG at most 32 scans) → CurrentUser; stored as a 256×256 PNG,
                                           EXIF orientation applied then dropped; 413 MEDIA_TOO_LARGE, 415
@@ -76,10 +86,28 @@ POST   /auth/sessions/revoke-others     → {revoked}; 401 as above; moves the e
 # teacher
 GET    /teacher/dashboard?range=7d|14d|30d → Dashboard (default 14d; own teaching); since R5 without
                                           openAssignments, activeStudents, totalStudents, recentAttempts
-GET    /teacher/summary?audience=      → TeacherSummary {liveAssignments,answersToGrade,unreadNotifications};
-                                          the count is of one console's kinds when audience is given
-GET    /teacher/tests?status=&tag=&q=&page=&limit=
+GET    /teacher/summary?audience=      → TeacherSummary {liveAssignments,answersToGrade,unreadNotifications,
+                                          sharedWithMe,unreadMessages}; the notification count is of one console's
+                                          kinds when audience is given; sharedWithMe counts live grants to the
+                                          caller, unreadMessages the caller's own classes' channels and direct
+                                          threads (an Admin's too)
+GET    /teacher/tests?include=shared&status=&tag=&q=&page=&limit=
+                                        include=shared adds the live tests shared with the caller, each with its
+                                          access; without it the caller's own tests, an Admin's too
 POST   /teacher/tests | GET /:id | PATCH /:id
+                                        every Test carries access (owner | edit | use; scope.all reads as owner),
+                                          owner and sharedWith (0 for a reader who is neither its owner nor
+                                          scope.all); 403 SHARE_READ_ONLY for a Can-use write, SHARE_OWNER_ONLY for
+                                          an owner's action (archive, delete, duplicate, delete a version);
+                                          STALE_WRITE names updatedBy and updatedAt in its details (R7)
+POST   /teacher/tests/:id/copy          → 201 Test: the caller's own copy of the current draft, for any reader
+POST   /teacher/tests/:id/question-copies {questionIds} → 201 {questionIds}: copies of questions the caller reads,
+                                          into the test owner's bank, created by the caller, for a later autosave to
+                                          name; Can edit, else 403 SHARE_READ_ONLY
+PATCH  /teacher/tests/:id/questions/:questionId  the question body, expectedUpdatedAt? → {question, forked,
+                                          testUpdatedAt}: a non-owner's edit in the test's context; a copy owned by
+                                          the question's owner when anything else uses it (forked true, the test
+                                          re-pointed to it), else in place; 409 STALE_WRITE
 POST   /teacher/tests/:id/publish       {changeNote?} (at most 200 characters; blank or null is none) → 201 TestVersion;
                                           its number is the `nextVersion` the test reported, and the answer alone
                                           carries testUpdatedAt, the test's updatedAt after the publish, which a
@@ -112,8 +140,15 @@ POST   /teacher/tests/:id/questions/move  {expectedUpdatedAt, questionId, to: {s
                                           details.rule group_gap_bound (and stimulusId, gapId, questionId) |
                                           group_limits | group_audio_scope | group_asset | group_reference.
                                           Nothing is written on a refusal
-GET    /teacher/questions?type=&tag=&tagMatch=any|all&level=&skill=&hasAudio=&q=&page=&limit=
-POST   /teacher/questions | PATCH /:id | DELETE /:id
+GET    /teacher/questions?setId=&type=&tag=&tagMatch=any|all&level=&skill=&hasAudio=&q=&page=&limit=
+                                        setId lists a set the caller reads, in set order, with its facets (R7;
+                                          content.questions.write)
+POST   /teacher/questions?forTestId= | PATCH /:id?setId= | DELETE /:id
+                                        forTestId puts the question in the owner's bank of a test the caller may
+                                          edit; setId edits in a set's context, forking as editTestQuestion does;
+                                          PATCH takes expectedUpdatedAt (R7) and answers 409 STALE_WRITE naming the
+                                          last writer; a reader's write outside a context is 403 SHARE_READ_ONLY
+                                          or 422 EDIT_CONTEXT_REQUIRED; a question carries access and owner
                                         an audio policy carries allowPause (§11.1): optional in a request,
                                         where a create stores true and an update keeps the stored value;
                                         always sent in an answer. The group writes follow the same rule
@@ -125,7 +160,9 @@ GET    /teacher/media?kind=&unused=&q=&page=&limit=   rows, totalBytes, facets a
 PATCH  /teacher/media/:id               {displayName?, defaultMaxPlays?} → the library row
 POST   /teacher/media/:id/replace       multipart → {asset, repointed: {questions, groups}, left: {questions, groups}, previous};
                                           415 MEDIA_KIND_MISMATCH for a file of the other kind (§11.1); 429 past ten a minute
-DELETE /teacher/media/:id               409 if referenced by a published version; 200 → {id, bytes, url, usedIn, deleteAt}
+DELETE /teacher/media/:id               409 if referenced by a published version; 409 MEDIA_IN_USE_ELSEWHERE {count} when
+                                          another teacher's content uses it, naming none of it (R7); 200 → {id, bytes,
+                                          url, usedIn, deleteAt}
 GET    /teacher/assignments?status=&classId=&classId=&q=&page=&limit= | POST | GET /:id | PATCH /:id
                                         rows carry questionCount; classId repeats (any of them)
                                         PATCH 409 ASSIGNMENT_LOCKED while the assignment is open and the
@@ -189,6 +226,57 @@ POST   /teacher/classes/:id/join-code   rotate {expiresInDays, maxUses} → {cod
                                           expiresAt is 23:59:59 of the last day in the caller's zone (§6.1);
                                           409 CLASS_ARCHIVED for an archived class, nothing written (§6.4)
 DELETE /teacher/classes/:id/join-code   revoke, disable self-join
+
+# teacher: question sets (content.questions.write; R7)
+GET    /teacher/question-sets           → {items}: the caller's own sets
+POST   /teacher/question-sets           {name, description?, questionIds} → 201 QuestionSet; 404 for a question that
+                                          is not the caller's own live standalone question
+GET    /teacher/question-sets/:id | PATCH /:id {name?, description?} (owner or Can edit) | DELETE /:id (owner;
+                                          soft, with its grants)
+POST   /teacher/question-sets/:id/items {questionIds} → QuestionSet (owner; appended in order, held ones ignored;
+                                          422 past 500)
+POST   /teacher/question-sets/:id/items/remove {questionIds} → QuestionSet (owner or Can edit)
+POST   /teacher/question-sets/:id/copy  {questionIds?} → 201 {setId, questionIds}: the caller's own copy of the set,
+                                          or of the named questions, in set order
+
+# teacher: sharing (content.share, except Shared with me: workspace.teacher; R7)
+GET    /teacher/directory/teachers?q=&limit= → {teachers}: at most 10 colleagues whose role opens the teacher
+                                          workspace, disabled ones flagged, never the caller, a student or an
+                                          anonymised account; q matches name and email without accents; 60/min
+                                          per user
+GET    /teacher/shares?kind=&resourceId= → {owner, grants}; owner or scope.all, else 403 SHARE_OWNER_ONLY (a
+                                          grantee) or 404
+POST   /teacher/shares                  {kind, resourceId, granteeIds (1-20), access, notify, message?} → 201 {grants,
+                                          skipped: [{userId, code: SELF | NOT_A_TEACHER | ALREADY_SHARED | DISABLED}]};
+                                          owner or scope.all; 30/h per user
+PATCH  /teacher/shares/:shareId          {access} → ShareGrant | DELETE /teacher/shares/:shareId (Stop sharing) → 204
+GET    /teacher/shared-with-me?kind=&q=&page=&limit= → {items, counts, page…}, newest grant first; a deleted
+                                          resource left out
+DELETE /teacher/shared-with-me/:shareId  → 204, the grantee only (Remove from my list)
+
+# teacher: messages (workspace.teacher; announcements teaching.classes.write; R7)
+GET    /teacher/messages/threads?tab=all|direct|classes&q= → {threads}: channels of every non-archived class in
+                                          scope and the caller's direct threads, newest first; with q, up to 20
+                                          students to write to first (candidate true)
+GET    /teacher/messages/students/:studentId?before=|after=&limit= → {student, messages, contextEvents, nextBefore,
+                                          latestId}; 30 by default, 50 at most; 404 for anyone who is not the
+                                          caller's peer, scope.all included
+POST   /teacher/messages/students/:studentId {clientId, body?, attachmentId?} → 201 StaffMessage, or 200 with the
+                                          message a repeated clientId made; 409 MESSAGING_NOT_ALLOWED when the
+                                          student's account is disabled or no longer a student; 422 for a clientId
+                                          used in another thread
+GET    /teacher/messages/classes/:classId?before=|after=&limit= → {class, messages, nextBefore, latestId}; each
+                                          post carries seenBy {seen, of}
+POST   /teacher/messages/classes/:classId {clientId, body?, attachmentId?} → 201 StaffMessage; 409 CLASS_ARCHIVED;
+                                          shares one budget with the direct posts: 30/min and 500/day per user
+POST   /teacher/messages/students/:studentId/read | /classes/:classId/read {lastReadMessageId} → 204; the pointer
+                                          only moves forward; 422 for a message of another thread
+POST   /teacher/messages/attachments    multipart file → 201 {id, filename, bytes, mimeType}, unsent until a post
+                                          names it; 415 MEDIA_TYPE_UNSUPPORTED | IMAGE_DIMENSIONS |
+                                          ATTACHMENT_HAS_MACROS; 413 over 20 MiB; 20/h per user
+GET    /teacher/messages/attachments/:id → {url, expiresAt}: a five-minute presigned GET, Cache-Control private,
+                                          no-store; the thread's participants (a channel's readers), or the uploader
+                                          while unsent, else 404
 
 # teacher: Word imports (content.tests.write; the caller's own imports, §16)
 GET    /teacher/imports/capabilities    → {intakeEnabled, processingEnabled, retention}
@@ -401,6 +489,17 @@ POST   /app/attempts/:id/submit         idempotent; 409 if already closed; 409 D
 GET    /app/attempts/:id/result         → Attempt + review policy + sections + questions,
                                           each question naming its sectionId
 GET    /app/media/:assetId/url          → short-lived signed URL
+GET    /app/messages/threads            → {threads}: the student's direct threads and the channels of their current,
+                                          non-archived classes that have a post (R7, learning.take_tests)
+GET    /app/messages/teachers/:teacherId?before=|after=&limit= → {teacher {id, name, avatarUrl, classNames, former,
+                                          canPost}, messages, nextBefore, latestId}; 404 for a teacher the student
+                                          has no thread with and no current, non-archived class of
+POST   /app/messages/teachers/:teacherId {clientId, body} → 201 StudentMessage (text only); 409
+                                          MESSAGING_NOT_ALLOWED; 422; 10/min and 200/day per user
+GET    /app/messages/classes/:classId?before=|after=&limit= → {readOnly: true, class, teacher, messages, nextBefore,
+                                          latestId}; a POST to the path answers 405 with Allow: GET
+POST   /app/messages/teachers/:teacherId/read | /classes/:classId/read {lastReadMessageId} → 204
+GET    /app/messages/attachments/:id    → {url, expiresAt}, for a file in a thread the student reads
 ```
 
 **Prefixes.** `/teacher/*` holds the teaching operations, `/admin/*` the platform's, `/app/*` the student's (the API keeps the prefix the web's addresses dropped, §5.8) and `/auth/*` the caller's own session and account; `/me/*` accepts only the `self` requirement. Every operation that requires a bearer token declares its permission as `x-permission` (§5). Under `/teacher/*` and `/app/*`, an id the caller does not reach answers exactly as a missing one does. The v0.7.0 paths under `/admin/*` that moved no longer answer (T-R5.36, T-R3.3): each gets the same `404` as any path the contract does not declare. `GET` and `POST /admin/classes` are the Admin's `listAllClasses` and `createClassForTeacher` (D-053), so a teacher's token gets `403` there.
@@ -442,9 +541,11 @@ a body string, a body member name, a query parameter or a path segment (v0.83).
 - **Limits per signed-in user.** The seven suggestions and the console writes 10 a minute and 100 an hour, the bank clean-up 3 an hour, the credit request 5 an hour, and the two reads (`getAiUsage`, `getAiCredits`) 60 a minute and 600 an hour.
 - **Notifications.** Three kinds join the nine, all for the teacher's bell and none with a switch: `ai.allowance_warning` (once a month, when use crosses the warning share), `ai.credit_request` (to every holder of `ai.credits.manage`) and `ai.credit_request.decided`. Their params are `used`, `allowance`, `credits`, `teacherName` and `decision`.
 
-**Notifications** (R4). `GET /me/notifications`, `POST /me/notifications/read`, `GET /me/summary` and the five switches are the caller's own and need only `self`. A notification is a `kind` and its `params`; the server sends no sentence and the reader's console words it. Fourteen kinds exist: for a teacher `attempt.submitted`, `attempt.flagged`, `assignment.closing`, `class.joined`, `join_codes.rotated`, the three AI kinds above, `content.transferred` (T-R5.10) and `class.teacher_changed` (T-R5.11), and for a student `assignment.opened`, `assignment.due_soon`, `assignment.extended` and `result.ready`. Five switches govern seven of them: `attempt.submitted`, `attempt.flagged`, `assignment.closing` and `result.ready` each their own kind, and `assignment.due_soon` the student kinds `assignment.opened`, `assignment.due_soon` and `assignment.extended`. `class.joined`, `join_codes.rotated`, the three AI kinds, `content.transferred` and `class.teacher_changed` have none. A switch that is off writes nothing. A list is newest first, 20 by default and 50 at most, and is the only keyset list in the contract (`before`); every other list is offset-paginated (O-20). `audience` (v0.79) narrows a list, a count and a marking to one console's kinds.
+**Notifications** (R4). `GET /me/notifications`, `POST /me/notifications/read`, `GET /me/summary` and the switches (five in R4, seven since R7) are the caller's own and need only `self`. A notification is a `kind` and its `params`; the server sends no sentence and the reader's console words it. Fourteen kinds exist: for a teacher `attempt.submitted`, `attempt.flagged`, `assignment.closing`, `class.joined`, `join_codes.rotated`, the three AI kinds above, `content.transferred` (T-R5.10) and `class.teacher_changed` (T-R5.11), and for a student `assignment.opened`, `assignment.due_soon`, `assignment.extended` and `result.ready`. Five switches govern seven of them: `attempt.submitted`, `attempt.flagged`, `assignment.closing` and `result.ready` each their own kind, and `assignment.due_soon` the student kinds `assignment.opened`, `assignment.due_soon` and `assignment.extended`. `class.joined`, `join_codes.rotated`, the three AI kinds, `content.transferred` and `class.teacher_changed` have none. A switch that is off writes nothing. A list is newest first, 20 by default and 50 at most, and is the only keyset list in the contract (`before`); every other list is offset-paginated (O-20). `audience` (v0.79) narrows a list, a count and a marking to one console's kinds.
 
 *Who is told, and when.* A notification is written after the change that caused it has committed, under a budget of its own that the end of the request does not cancel; a failure is logged and never fails the request. The teachers are the assignment's creator and the teachers of a target class the student belongs to (`visibility.PaperReaders`, the rule that lets a teacher see a paper, read the other way), each once, so a teacher of another class is told nothing about this student. `attempt.submitted` merges the papers handed in on one assignment into one notification per fifteen minutes, a timed-out paper being a hand-in; `attempt.flagged` is written once, when the integrity policy flags a paper, and never for a teacher's own flag or under `warn`; `class.joined`, which has no switch, on a join by code; `join_codes.rotated` by the start-up rotation (§6.1), which R5 removed (T-R5.1): the kind stays so that what it wrote still reads, and nothing writes it now. The student is told `assignment.extended` when `notify` is true on an extension (everyone whose close it moved) or on an override that moves a close (those it gave time past the assignment's own close), and `result.ready` when a teacher finishes grading and the review policy shows the score at that moment; a `result.ready` notification carries the title and the attempt, never a score. *Due-time items.* `GET /me/summary` and `GET /me/notifications` first write what the passing of time has earned the caller, at most once in five minutes per caller in the serving process; there is no timer and no job. A moment older than seven days is not made up, a row the caller already holds is left as it is, read or not, and a switch that is off writes nothing. For a student: `assignment.opened` (when the assignment opened or was published, whichever is later), `assignment.due_soon` a day and an hour before the student's own close (an override and an early close included) while they have handed nothing in and have an attempt left and the test was available at that moment, and `result.ready` at the close of an `after_close` release for a paper with nothing waiting for a mark. For a teacher: `assignment.closing` an hour before the assignment's close, with the number of students they reach who have not handed in and whose own close is the assignment's. A close that moves earns its reminders again.
+
+**Notifications and email in R7.** Five kinds join the fourteen: `content.shared` (to each new recipient of a share sent with "Send a notification": the sharer, the kind, the name, the access and the message) and `test.published_by_collaborator` (to a test's owner when a Can-edit recipient publishes), neither with a switch; `message.received` (a staff member's, per direct thread) and `message.from_teacher` (a student's, per thread or channel, with the class's name for an announcement), both under the `message.received` switch; and `summary.weekly`, the teacher's Monday summary of the week before, under its own switch, off in the app by default. A message item is one per reader per thread: while the thread stays unread each new message adds to its count, changes its excerpt and gives it a new id and `createdAt`, so a client must not key it by id across polls; it is marked read when the reader's pointer leaves nothing unread. Each switch's `email` sends that event's email, and a student's one switch covers both channels (DG-82). The emails are the flagged attempt, the announced extension, the immediate result, the share, the change of teacher (to both teachers), the 15-minute submissions digest, the new message (ten minutes after it, only while the thread is unread, at most once per thread per 30 minutes), the due-soon reminders a day and an hour before the student's close, the teacher's closing warning, the after-close result for a graded paper, the weekly summary, and the AI assistant's three, which have no switch. An email names the sender and the class and links to the page on its recipient's host; it never carries a message body, a code, a password or a score, and it ends with a link to the recipient's notification settings. Times are in the centre's zone (`APP_TIMEZONE`). `NOTIFY_EMAIL_EVENTS` turns any event's email off for everyone. An address on the suppression list gets nothing (`receiveEmailEvents`).
 
 **The review options and the note.** `review.release` is `on_submit` or `after_close`; `review.showClassAverage` and `studentNote` are the teacher's other two choices. On `createAssignment` an omitted field takes its default (`on_submit`, false, no note); on `updateAssignment` an omitted one keeps what is stored, every other field is replaced, and `studentNote: null` clears the note. The note is trimmed by the server and stored as NULL when nothing is left; the contract counts its 500 characters before trimming. It is plain text everywhere it is drawn and is carried to a student on the assignment's detail only.
 
@@ -465,6 +566,10 @@ a body string, a body member name, a query parameter or a path segment (v0.83).
 **A removed answer** (R5, T-R5.17b). An answer the retention sweep removed (§13.3) carries `answerRemoved: true` and no `answer` on a `ResultQuestion`, in `getAttemptForReview`'s answers and on a `QuestionAnswerRow`; its scores stand. One that never had a manual mark no longer waits for one, in the grading queue, the counts and the badges, and grading it is `409 ANSWER_REMOVED`.
 
 **Question types (R6).** Every change is additive (D-062), so R6 adds no contract step for R7. `QuestionType` gains `tfng`, `matching` and `essay`. The bank's `QuestionInput` takes `selectCount` (a multiple choice), `maxWords` (a short answer), `matchAllowReuse` and `matchItems` (`{text, correctOption}`, the option by its index in the same request; matching) and `rubric` (`{label}`, at most six; an essay), and refuses each on any other type with `400 VALIDATION_FAILED`; the teacher reads them back with ids and, for an item, its `key` and `correctOptionId`. Keys are labels the server derives from the stored ordinal (`shared/matchkey`: choices i to xii, items A to T; D-063). The student projection (`StudentQuestion`) carries `selectCount`, `maxWords` and `matchAllowReuse` as rules, and `matchItems` as `{id, key, text}` only: no `correctOptionId` and no rubric before submission. `tfng` and `matching` options keep their authored order whatever `shuffleSeed` says. A matching answer is `{type: 'matching', pairs}`; the autosave refuses it on another type. `ResultQuestion` adds `correctMatches` (`{itemId, optionId}`, under `review.showCorrectAnswers`), and `band` and `criteria` (`{id, label, band}`, under `review.showScore`, once the essay is graded), each absent otherwise; `AttemptScore` adds `band` (every scored question a graded essay) and `gradedBy {name}` (the student's result only, D-072, D-074). `POST /teacher/attempts/{id}/grade` takes, for an essay, a `band` or `criteria` (`{criterionId, band}` for each criterion) and no `points`, and answers a mark that does not fit its question with `422` `GRADE_NEEDS_BAND`, `GRADE_CRITERIA_INCOMPLETE`, `GRADE_NEEDS_POINTS` or `GRADE_BAND_NOT_ALLOWED`. Images and audio inside a prompt or an explanation (DG-109, D-064): `StudentQuestion.promptAssets` and `ResultQuestion.promptAssets` sign a prompt's images, `ResultQuestion.explanationAssets` an explanation's media only under `review.showExplanations`, and no other student operation signs them. An engine older than R6 shows a question of a type it does not know as the reload block, so an old tab is asked to reload.
+
+**Sharing (R7).** A grant is a `ShareGrant`, its grantee and access; a recipient sees the content's `access` and `owner` on `Test`, `QuestionSet`, `AdminQuestion` and `SharedWithMeItem`. Another teacher's content without a grant answers exactly as a missing id, on every operation and in every body slot the contract names (`resourceId`, `setId`, `forTestId`, `questionIds`). The actions by level: read (detail, builder, versions, preview, diff, the test's own groups, assign) for Can use; also autosave, questions and groups, restore as draft, make default and publish for Can edit; delete, archive and restore, duplicate by reference, delete a version and share for the owner and `scope.all` only. A Can-edit publish is recorded as the publisher's (`publishedBy`) and tells the owner. A revoked grant leaves every read that starts from an assignment working (monitor, grading, results, export, item analysis, the student's result), because an assignment reaches its version through its own scope. An AI operation answers a reader's shared test or question as missing. `transferUserContent` moves question sets with the questions (`moved.questionSets`) and deletes the grants whose grantee now owns what they name; `AdminUserDetail.ownedContent` names no set (O-R7.13).
+
+**Messages (R7).** A direct thread is addressed by its counterpart (`students/{studentId}` for staff, `teachers/{teacherId}` for a student) and has no id of its own; its row is created by the first post. A staff member may read and write first to a student they have a thread with, have taught (`messaging_ties`) or whose account they created, while the account is enabled and passes the student predicate; `scope.all` widens none of it, and anyone else answers as a missing id. `StudentRow.canMessage` and `ClassMember.canMessage` give the same answer per row. A student may write first only to the teacher of a class they are in now that is not archived. A thread that exists stays readable and open to both after the student leaves the class. A class channel is readable by anyone whose class scope reaches the class and by its current members; only `postClassAnnouncement` posts there. Pages are keyset by message id (`before` for older, `after` for the poll, never both), returned oldest first; `latestId` is the thread's newest message whatever the page. A post locks its thread before its id is made, so a thread's ids follow commit order. A student's answers are their own schemas (`StudentMessage`, `MessageSender`): no `side`, `seenBy`, `contextEvents`, member count or email, which the web's and the API's contract tests assert. `StaffDirectThread.contextEvents` are the student's flagged attempts on assignments whose papers the reader sees, from 24 hours before the thread's first message. A file is named by the post that sends it (`attachmentId`, a file the sender uploaded and nobody has sent); its type comes from its content, a Word file with macros is refused, and an image over 10000 × 10000 pixels is refused before decoding. Nothing in messaging writes an audit row. The data export's `messages_summary.csv` holds counts and dates per conversation (`staff_id`, `student_id` for a direct thread, `class_id` for a channel), never a message.
 
 The teacher's lists return `{ items, page, pageSize, total }` with the list's own facets, and are offset-paginated by `page` and `limit` so a client can draw numbered pages (O-20 overrides §13.8's keyset rule for them); `GET /me/notifications` returns `{ items, nextBefore }` (keyset). Student payloads never include `isCorrect`, `sampleAnswer`, `acceptedAnswers`, or `transcript` (the last only per `showTranscriptAfterSubmit`, on the result endpoint).
 

@@ -1,4 +1,4 @@
-_Part 2 of 3 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-1) · [Next](Plan-20-Data-Model-Part-3)_
+_Part 2 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-1) · [Next](Plan-20-Data-Model-Part-3)_
 
 ## 13. Migration inventory
 
@@ -153,6 +153,21 @@ the file it adds.
 | `00155_add_refresh_tokens_audience.sql` | `refresh_tokens.audience` (`any`, `student`, `staff`), default `any` | web#51 (two web hosts), D-70 |
 | `00156_create_leads.sql` | `leads`, its checks, four indexes and `updated_at` trigger; `SELECT (id, created_at), DELETE` to `quizzivy_maintenance` | T-R11.6, D-71 |
 | `00157_add_organization_lead_recipients.sql` | `organization_settings.lead_recipients text[]`, default empty, at most five | T-R11.6 |
+| `00159_create_question_sets.sql` | `question_sets` (soft-deleted, `DELETE` revoked from the app role) and `question_set_items`, its deferrable ordinal key and the question index | T-R7.1 |
+| `00160_create_content_shares.sql` | `content_shares`, its three named CHECKs, one unique key per kind, the grantee index and `updated_at` trigger | T-R7.1, D-72, D-73 |
+| `00161_add_co_editing_provenance.sql` | nullable `tests.updated_by` and `questions.updated_by`, each FK `NOT VALID` then validated | T-R7.1, D-74 |
+| `00162_allow_message_received_preference.sql` | `notification_preferences_event_check` admits `message.received` | T-R7.9 |
+| `00163_create_message_attachments.sql` | `message_attachments`; `UPDATE` revoked from the app role; column `SELECT` and `DELETE` to `quizzivy_maintenance` | T-R7.9 |
+| `00164_create_conversations.sql` | `conversations`, the two partial unique keys and the two side indexes; the app role's only `UPDATE` is `last_message_at` | T-R7.9 |
+| `00165_create_messages.sql` | `messages`, append-only for the app role | T-R7.9, D-75 |
+| `00166_create_conversation_reads.sql` | `conversation_reads`, one pointer per reader per thread; `DELETE` revoked from the app role | T-R7.9 |
+| `00167_create_messaging_ties.sql` | `messaging_ties`, filled from today's members and the audit log; two deferred fill triggers for the R6 binary | T-R7.9, D-76, D-78 |
+| `00168_grant_maintenance_question_set_owners.sql` | `SELECT (owner_id)` on `question_sets` to `quizzivy_maintenance` | T-R7.12 |
+| `00169_tie_no_anonymised_account.sql` | the fill triggers skip an anonymised account; deletes anonymised accounts' ties | T-R7.12 |
+| `00170_widen_notification_preference_events.sql` | `notification_preferences_event_check` admits `summary.weekly` | T-R7.13 |
+| `00171_reset_pre_r7_notification_emails.sql` | data only: the deck's email for the switches saved before R7 | T-R7.13 |
+| `00172_create_email_suppressions.sql` | `email_suppressions`; `UPDATE` revoked from the app role | T-R7.15, D-79 |
+| `00173_grant_maintenance_decision_email.sql` | `quizzivy_maintenance` may queue the credit decision email: column grants on `notification_preferences`, `users` and `email_outbox`, `UPDATE` on `ai_credit_requests` narrowed to three columns, the `email_outbox_maintenance_guard` trigger | T-R7.23, O-R7.19, D-80 |
 
 Notes on migration mechanics (§13.7):
 
@@ -783,7 +798,7 @@ described under the table.
 | 11 | Word imports (W-11a) | Run capacity allocation and renewal |
 | 40 | Maintenance windows (T-R1.12, T-R1.13, T-R4.12b) | `window-schedule`, `window-cancel` and `window-end` take it exclusively; the attempt start guard takes it shared, so no attempt starts between a window's scheduling and its extensions. `extendAssignment`, `updateAssignment`, `reopenAssignment`, `setStudentOverrides` and `deleteStudentOverride` take it shared too, before they lock the assignment row (`schedule.LockWindows`), so none of them runs between a window's scheduling and its extensions, and none can wait on a row that `window-schedule` holds while it waits on theirs |
 | 41 | Retired: the legacy join-code rotation (T-R4.22), removed in R5 (T-R5.1). Not reused | Each class's rotation across API machines, v0.10.0 to v0.11.x |
-| 42 | Reserved: R7's notification scheduler | Confirmed by R7 |
+| 42 | Notification scheduler (T-R7.14) | `pg_try_advisory_xact_lock(73819, 42)` in `notifications/repositories.Schedule.Locked`, taken first by each of the API's scheduled runs (`RunSchedule`, which writes the due emails and the weekly summaries in that one transaction): one run at a time across the API's machines. Each run processes every moment of the last 26 hours, and the outbox's dedupe keys make a second run a no-op. A run that does not get the lock writes nothing and tries again 30 seconds later. Nothing else takes it, and a run holds no other advisory lock |
 | 43 | Email dispatch (T-R5.2) | `pg_try_advisory_xact_lock(73819, 43)` in the API's and the worker's dispatcher: one batch is claimed and sent at a time across both processes, so the daily budget and the provider's request rate hold. A dispatcher that does not get it waits and tries again |
 | 44 | Role creation (T-R5.8) | `pg_advisory_xact_lock(73819, 44)` in `createRole`'s insert, then a count of `app.roles`: two creations cannot both take the last of the 200 roles the contract's lists hold (`ROLE_LIMIT_REACHED`). Nothing else takes it, and it is taken after the copy source's `FOR SHARE`, never before a role row lock. |
 | 45 | Seat and teacher limits (CR-002, D-060) | `pg_advisory_xact_lock(73819, 45)` in `shared/limits.Admit`, on the writing transaction, before it counts: two creations, enables or role changes cannot both take the last seat or teacher place. Taken only while a seat or teacher limit is set. |
@@ -1189,8 +1204,9 @@ CREATE TABLE app.notification_preferences (
   for two users is two rows.
 - **A switch that is off stops the write.** The same statement inserts only
   when no `notification_preferences` row for the user and the kind's event has
-  `in_app = false`; a missing row means the default, which is on. `email` is
-  stored and read by nothing until R7.
+  `in_app = false`; a missing row means the default, which is on (since R7,
+  off for `summary.weekly`, `domain.DefaultInApp`). `email` was stored and read
+  by nothing until R7, where it governs each event's email (§64).
 - **`updated_at` moves by the trigger** on both tables (§13.2), on a merge
   and on a mark-read alike. `created_at` never moves: a merged row keeps its
   id, its place in the list and its retention.
@@ -1201,7 +1217,16 @@ CREATE TABLE app.notification_preferences (
   takes its notifications and switches with it. Names inside another user's
   `params` stay, which is the hand-off in D-28.
 - **Later releases replace `notification_preferences_event_check` by name** to
-  add switches (R7, R10). The constraint name is part of the interface.
+  add switches (R7, R10). The constraint name is part of the interface. R7
+  replaced it twice, `00162` (`message.received`) and `00170`
+  (`summary.weekly`), so it admits seven events (§64).
+- **A message item is renewed, not merged** (T-R7.12). A reader holds one item
+  per thread, keyed `msg:{conversation}`. While the thread stays unread each new
+  message rewrites it with a new `id` and `created_at` (`Renew`, a statement of
+  its own), so the item moves to the top of the list and its 180 days start
+  again; it is marked read when the reader's pointer leaves nothing unread.
+  Since the contract's `listNotifications` still says a row is kept 180 days
+  from when it was first written, O-R7.11 records the difference.
 
 Indexes, and the statement each exists for:
 
@@ -1211,7 +1236,7 @@ Indexes, and the statement each exists for:
 | `notifications_unread_idx (user_id) WHERE read_at IS NULL` | The unread count the shell polls (`GET /me/summary`) and "mark all read". Partial, so it holds unread rows only |
 | `notifications_created_at_idx (created_at)` | The daily prune |
 | `notifications_user_dedupe_key (user_id, dedupe_key)`, unique | The merge's conflict target |
-| `notification_preferences_pkey (user_id, event)` | The five switches of one user, and the switch lookup inside `Notify` |
+| `notification_preferences_pkey (user_id, event)` | The switches of one user (five in R4, seven since R7), and the switch lookup inside `Notify` |
 
 `repositories/tests/plan_test.go` seeds 50,000 rows for 200 users inside a
 transaction it rolls back and asserts that the list reads
@@ -1548,82 +1573,8 @@ through pgx's `OnNotice`.
 
 **Down.** A no-op with a comment, a deliberate deviation (D-38). The file is data only and
 forward-safe.
-## 41. When and where a class meets (T-R4.18)
 
-`00104_add_classes_schedule_room.sql` adds two nullable columns. Down drops the two constraints,
-then the two columns. The number follows 00102 because 00103 is reserved for F-37, and the order
-of merging is the rule: F-37 (00103) merges before T-R4.18 (00104). If the order ever inverts, the
-second pull request renumbers its migration before it merges. goose refuses a database that has
-applied 00104 when 00103 is missing ("found 1 missing migrations"), and a deploy never passes
-`-allow-missing` to get past it.
-
-```sql
-ALTER TABLE app.classes
-  ADD COLUMN schedule_label text
-    CONSTRAINT classes_schedule_label_check
-    CHECK (char_length(schedule_label) BETWEEN 1 AND 120),
-  ADD COLUMN room text
-    CONSTRAINT classes_room_check
-    CHECK (char_length(room) BETWEEN 1 AND 60);
-```
-
-The commands trim both and store NULL for a value that is blank once trimmed, so a check never
-meets an empty string. The checks scan `classes` once while the columns are added; a nullable column
-with no default rewrites nothing. Both columns are read by the teacher's class reads, by the class a
-student joins and by the student's own classes; neither reaches an index, a log or an audit row.
-
-The class average (`Class.averageScore`) is derived, not stored. It reads the best graded attempt of
-each live member on each assignment that targets the class, through
-`attempts_student_started_idx (student_id, started_at DESC)`, `assignment_classes_class_idx` and
-`attempt_answers_pending_idx`; on 25 classes with 3,000 attempts each (75,000 attempts) the plan is an
-index scan of `attempts` with no sequential scan and takes 173 ms for the page and 6.8 ms for one class,
-so no index was added.
-
-## 42. The legacy role goes (T-R4.49, T-R3.1)
-
-The contract half of §30 (D-25). `00105_drop_users_legacy_role.sql` takes the legacy role out
-once nothing older than v0.8.0 can still be serving. v0.8.0 and the previous binary, v0.9.0,
-never name `users.role`, insert `role_id` themselves, derive what they need from
-`student_like_roles`, and accept a token with or without a `role` claim.
-
-One transaction, `SET LOCAL lock_timeout = '5s'`, in this order:
-
-1. `VALIDATE CONSTRAINT users_role_id_not_null` under SHARE UPDATE EXCLUSIVE, so reads and writes
-   continue. A row without a role stops the migration here with `23502`, before anything is
-   dropped. The constraint has refused every new and updated row since 00056, so a row inserted
-   meanwhile cannot make the validation fail.
-2. `DROP TRIGGER users_sync_legacy_role` and its function. The trigger goes first: its
-   `UPDATE OF role` list depends on the column, and dropping the column first fails.
-3. `DROP INDEX users_role_active_idx`, `DROP COLUMN role`, `DROP TYPE app.user_role`. There is no
-   `IF EXISTS` anywhere, so a wrong name fails the migration rather than leaving an object.
-
-Steps 2 and 3 hold ACCESS EXCLUSIVE on `app.users` to commit. Nothing is rewritten, because a
-dropped column is only marked, so the window is milliseconds at any size. What waits is a read or
-write of `app.users` in those milliseconds. A query already running on the table delays the lock
-request, and every later query queues behind the request, so `lock_timeout` turns a lock that does
-not arrive within five seconds into a failed migration: the release stops with the schema as it
-was (`55P03`), instead of a sign-in queue. The app role's grants on `app.users` are table level, so
-a column added back by Down inherits them.
-
-A deploy that fails after the migration leaves v0.9.0 serving the contracted schema, which it
-reads. A rollback as far as v0.8.0 works for this migration too; v0.7.0 names the column
-([`docs/setup/deploy.md`](Setup-Deploy) says roll forward).
-
-Down restores the enum (and `USAGE` for the app role, granted explicitly rather than left to default
-privileges), the column, backfilled with `users_set_updated_at` disabled so no `updated_at` moves,
-then `NOT NULL DEFAULT 'student'`, the index, the function and the trigger. The backfill reads
-`app.student_like_roles`: a rule over grants alone would call an Admin with "Take tests" on a
-student. The constraint stays validated, because Down never weakens a valid `NOT NULL`. Nothing
-runs it in production.
-
-Tests: `platform/db/tests/contract_state_test.go` (what is gone and what is kept, and the refusal of
-a user without `role_id`) and `core/tests/legacy_role_test.go`, which fails on the legacy role
-anywhere in `server/`, `seed/` and `docker/` except the directory of migration tests. The stop at a
-user without a role, the give-up under a held lock and the Down were proved in `contract_r3_test.go`
-and the old-binary window in `expand_r2_test.go`; both were retired after v0.10.0 shipped this
-migration. `TestMigrationsAreReversible` still runs this Down, and no longer checks what it restores.
-
-_Part 2 of 3 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-1) · [Next](Plan-20-Data-Model-Part-3)_
+_Part 2 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-1) · [Next](Plan-20-Data-Model-Part-3)_
 
 
 ---

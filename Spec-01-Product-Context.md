@@ -16,6 +16,10 @@ Quizzivy is a web app supporting a private English-teaching practice. Students t
 
 Roles are data (`app.roles`), one per user (`users.role_id`). The four built-in roles are Admin, Teacher, Assistant and Student; their grants from the permission catalogue are in [`docs/plan/70-redesign-overview.md`](Plan-70-Redesign-Overview) §4.1, and §5 says how they are enforced. The Assistant role exists with the deck's grants; until the deck draws class staff, no class has an assistant and no role picker offers the role (D14, 70 §1). No screen creates a role or a staff account before R5.
 
+**Sharing between teachers** (D4, R7). Every piece of content has one owner, and an owner can share a test or a question set with other teachers, each recipient getting **Can use** (read it, preview it, assign it to their own classes, make a copy) or **Can edit** (also change the draft and publish). A recipient finds it under Shared with me. Grantees see what the owner sees, the draft and every version; the owner stays the author, and a co-editor's publish is recorded as theirs. A co-editor's edit never silently changes another test: an edit to a bank question its owner uses elsewhere becomes a copy for this test (§8). Stop sharing ends the grant and nothing else, so classes keep the assignments and results they made with it. Media is not shared on its own.
+
+**Messages** (D17, R7). Each class has one announcement channel, and a teacher and a student have a direct thread. A direct thread is private to its two participants, the Admin included; the centre sees counts, never contents.
+
 ### 1.2 Goals (v1)
 
 1. A student can join a class and complete an assigned test on a phone without losing work on refresh, tab close, or brief network loss.
@@ -34,7 +38,7 @@ Roles are data (`app.roles`), one per user (`users.role_id`). The four built-in 
 - **Speaking/recording questions.** Students listen in v1; they do not record. That is a separate feature with its own storage, consent, and grading model.
 - **Rich analytics dashboards.** Per-test and per-student score tables only.
 - **Native mobile apps.** Responsive web only.
-- **Real-time collaborative authoring.** One person edits at a time.
+- **Real-time collaborative authoring.** Two teachers can edit one shared test (R7), but not live: a save based on a revision someone else replaced is refused and names who saved and when (§8, §15), and nothing merges edits or shows another editor's cursor.
 
 ---
 

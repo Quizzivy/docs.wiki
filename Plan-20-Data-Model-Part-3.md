@@ -1,4 +1,79 @@
-_Part 3 of 3 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2)_
+_Part 3 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2) · [Next](Plan-20-Data-Model-Part-4)_
+
+## 41. When and where a class meets (T-R4.18)
+
+`00104_add_classes_schedule_room.sql` adds two nullable columns. Down drops the two constraints,
+then the two columns. The number follows 00102 because 00103 is reserved for F-37, and the order
+of merging is the rule: F-37 (00103) merges before T-R4.18 (00104). If the order ever inverts, the
+second pull request renumbers its migration before it merges. goose refuses a database that has
+applied 00104 when 00103 is missing ("found 1 missing migrations"), and a deploy never passes
+`-allow-missing` to get past it.
+
+```sql
+ALTER TABLE app.classes
+  ADD COLUMN schedule_label text
+    CONSTRAINT classes_schedule_label_check
+    CHECK (char_length(schedule_label) BETWEEN 1 AND 120),
+  ADD COLUMN room text
+    CONSTRAINT classes_room_check
+    CHECK (char_length(room) BETWEEN 1 AND 60);
+```
+
+The commands trim both and store NULL for a value that is blank once trimmed, so a check never
+meets an empty string. The checks scan `classes` once while the columns are added; a nullable column
+with no default rewrites nothing. Both columns are read by the teacher's class reads, by the class a
+student joins and by the student's own classes; neither reaches an index, a log or an audit row.
+
+The class average (`Class.averageScore`) is derived, not stored. It reads the best graded attempt of
+each live member on each assignment that targets the class, through
+`attempts_student_started_idx (student_id, started_at DESC)`, `assignment_classes_class_idx` and
+`attempt_answers_pending_idx`; on 25 classes with 3,000 attempts each (75,000 attempts) the plan is an
+index scan of `attempts` with no sequential scan and takes 173 ms for the page and 6.8 ms for one class,
+so no index was added.
+
+## 42. The legacy role goes (T-R4.49, T-R3.1)
+
+The contract half of §30 (D-25). `00105_drop_users_legacy_role.sql` takes the legacy role out
+once nothing older than v0.8.0 can still be serving. v0.8.0 and the previous binary, v0.9.0,
+never name `users.role`, insert `role_id` themselves, derive what they need from
+`student_like_roles`, and accept a token with or without a `role` claim.
+
+One transaction, `SET LOCAL lock_timeout = '5s'`, in this order:
+
+1. `VALIDATE CONSTRAINT users_role_id_not_null` under SHARE UPDATE EXCLUSIVE, so reads and writes
+   continue. A row without a role stops the migration here with `23502`, before anything is
+   dropped. The constraint has refused every new and updated row since 00056, so a row inserted
+   meanwhile cannot make the validation fail.
+2. `DROP TRIGGER users_sync_legacy_role` and its function. The trigger goes first: its
+   `UPDATE OF role` list depends on the column, and dropping the column first fails.
+3. `DROP INDEX users_role_active_idx`, `DROP COLUMN role`, `DROP TYPE app.user_role`. There is no
+   `IF EXISTS` anywhere, so a wrong name fails the migration rather than leaving an object.
+
+Steps 2 and 3 hold ACCESS EXCLUSIVE on `app.users` to commit. Nothing is rewritten, because a
+dropped column is only marked, so the window is milliseconds at any size. What waits is a read or
+write of `app.users` in those milliseconds. A query already running on the table delays the lock
+request, and every later query queues behind the request, so `lock_timeout` turns a lock that does
+not arrive within five seconds into a failed migration: the release stops with the schema as it
+was (`55P03`), instead of a sign-in queue. The app role's grants on `app.users` are table level, so
+a column added back by Down inherits them.
+
+A deploy that fails after the migration leaves v0.9.0 serving the contracted schema, which it
+reads. A rollback as far as v0.8.0 works for this migration too; v0.7.0 names the column
+([`docs/setup/deploy.md`](Setup-Deploy) says roll forward).
+
+Down restores the enum (and `USAGE` for the app role, granted explicitly rather than left to default
+privileges), the column, backfilled with `users_set_updated_at` disabled so no `updated_at` moves,
+then `NOT NULL DEFAULT 'student'`, the index, the function and the trigger. The backfill reads
+`app.student_like_roles`: a rule over grants alone would call an Admin with "Take tests" on a
+student. The constraint stays validated, because Down never weakens a valid `NOT NULL`. Nothing
+runs it in production.
+
+Tests: `platform/db/tests/contract_state_test.go` (what is gone and what is kept, and the refusal of
+a user without `role_id`) and `core/tests/legacy_role_test.go`, which fails on the legacy role
+anywhere in `server/`, `seed/` and `docker/` except the directory of migration tests. The stop at a
+user without a role, the give-up under a held lock and the Down were proved in `contract_r3_test.go`
+and the old-binary window in `expand_r2_test.go`; both were retired after v0.10.0 shipped this
+migration. `TestMigrationsAreReversible` still runs this Down, and no longer checks what it restores.
 
 ## 43. Ownership is validated and the fill triggers go (T-R4.49, T-R3.2)
 
@@ -600,6 +675,35 @@ holds a day's budget of mail a day for 30 days, a few thousand rows at most, and
 would cost every failure a write for a scan that runs once a day. A pruned row frees its `dedupe_key`: the only
 producer today keys on the export id, which never comes round again, but a producer whose key can repeat after 30
 days would send again. The app role has full DML on the table (it is not append-only: it is a queue).
+
+**Notification emails (R7).** The notification emails (T-R7.13) and the AI assistant's three (T-R7.23) are
+rows whose `params` hold ids only. R5's dispatcher hands each to its template's Preparer just before it
+renders, and the Preparer reads what the email says as it is then, or drops a row that is no longer true:
+the row is closed with `failed_at` and `last_error_code = 'SKIPPED'`, spends no attempt and is pruned like
+any failed row. A submissions digest's params name the papers announced in its bucket (`attemptIds`), which
+are the ones it counts. Their dedupe keys begin `email:`:
+
+- Notify's (T-R7.13): `email:flagged:{attempt}:{user}`, `email:extended:{assignment}:{user}:{closesUnix}`,
+  `email:ready:{attempt}`, `email:submitted:{assignment}:{user}:{bucketUnix}` (plus `:{attempt}` for a paper
+  announced after its bucket's email went), `email:message:{conversation}:{user}:{lastClosedId|first}`,
+  `email:shared:{kind}:{resource}:{user}:{minute}`, `email:teacher_changed:{class}:{user}:{minute}`;
+- the AI assistant's (T-R7.23): `email:ai_warning:{user}:{month}` (the month's first day, as YYYY-MM-DD),
+  `email:ai_request:{request}:{user}`, `email:ai_decision:{request}:{user}`;
+- the scheduler's (T-R7.14): `email:due:{assignment}:{student}:{24h|1h}:{closesUnix}`,
+  `email:closing:{assignment}:{teacher}:{closesUnix}`, `email:ready:{attempt}` (the key grading's result
+  email uses, so a paper is emailed once) and `email:weekly:{teacher}:{isoWeek}`. A reminder or a warning
+  names the close, so a close that moves earns them again; plan 77 named keys without the close (O-R7.10).
+  A weekly summary's params hold its figures (`weekOf`, the Monday's date as 00:00 UTC, `count`,
+  `toGrade`, `flagged`, `classNames`), which the scheduler computes once.
+
+A message email waits ten minutes (`MessageEmailDelay`) and goes only if the thread is still unread at send
+time; each message that rides on a waiting email moves it to ten minutes after itself, and the next one waits
+30 minutes from the last one sent (`MessageEmailSpacing`). `NOTIFY_EMAIL_EVENTS` turns any event's email off
+without a migration, and the scheduler then stops waking for it.
+
+`last_error_code = 'SUPPRESSED'` (T-R7.15) closes a due row whose `lower(btrim(to_address))` is on
+`app.email_suppressions` (§65). The dispatcher closes them first, before it claims anything, so a suppressed
+row takes no claim slot and no share of the day's budget; like `SKIPPED` it spends no attempt.
 
 ## 50. Activity (T-R5.4, DG-54)
 
@@ -1276,7 +1380,73 @@ step runs under the sweep's one switch (O-R11.5).
 `CHECK (cardinality(lead_recipients) <= 5)` to `app.organization_settings`: the addresses told of each new request,
 stored lower-case. The constant default needs no fill. Both files set `lock_timeout = '5s'` and have a working Down.
 
-_Part 3 of 3 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2)_
+## 62. Question sets, content shares and co-editing provenance (T-R7.1)
+
+Three files, two new empty tables and two nullable columns on populated ones. No index is built on a
+populated table, so none is `NO TRANSACTION`; each sets `lock_timeout = '5s'` and has a working Down.
+
+`00159_create_question_sets.sql` adds `app.question_sets`, a named, ordered selection of its owner's
+standalone bank questions (DG-90, interim):
+
+- `owner_id` and `created_by` → `users` `ON DELETE RESTRICT`, `updated_by` → `users` `ON DELETE SET NULL`;
+- `name` of 1 to 120 characters after `btrim`, `description` of at most 500, or `NULL`;
+- `created_at`, `updated_at` (by `app.set_updated_at()`) and `deleted_at`: a set is soft-deleted, and
+  the app role has no `DELETE` on the table;
+- `question_sets_owner_idx (owner_id, updated_at DESC) WHERE deleted_at IS NULL` for the owner's list.
+
+`app.question_set_items` holds references, not copies: PK `(set_id, question_id)`, so a set holds a
+question once; `ordinal` (not negative) under `question_set_items_ordinal_key UNIQUE (set_id, ordinal)
+DEFERRABLE INITIALLY IMMEDIATE` (D-13's reorder inside one transaction); `set_id` `ON DELETE CASCADE`;
+`question_id` `ON DELETE RESTRICT`, with `question_set_items_question_idx (question_id)`, which serves the
+purge check and copy-on-write's count of a question's other uses (T-R7.6); `added_by` `RESTRICT` and
+`added_at`. The app role holds all four privileges on items. A question's soft delete removes its items under
+its row lock, and a hard purge of a held question is refused. Every insert into this table takes
+`LockForDraftUse` on the question first, as `test_section_questions` does. A set holds at most 500
+questions (the domain's cap, not a constraint).
+
+`00160_create_content_shares.sql` adds `app.content_shares`, one grant of a test or a set to a teacher:
+
+- `kind` (`test` or `question_set`, `content_shares_kind_check`) and one nullable FK per kind, `test_id`
+  and `question_set_id`, each `ON DELETE CASCADE`; `content_shares_one_resource`
+  (`num_nonnulls(test_id, question_set_id) = 1`) and `content_shares_kind_matches`
+  (`(kind = 'test') = (test_id IS NOT NULL)`) bind the kind to its column (D-72);
+- `grantee_id` → `users` `ON DELETE CASCADE`, `access` (`use` or `edit`), `granted_by` → `users`
+  `ON DELETE RESTRICT`, an optional `message` of 1 to 500 characters, `created_at`, `updated_at` (trigger);
+- no owner column (D-73): the owner is the resource's current owner, so R5's transfer moves every grant
+  without a write, and T-R7.8's transfer deletes only the grants whose grantee now owns what they name,
+  each audited `share.revoked` by the Admin;
+- `content_shares_test_grantee_key UNIQUE (test_id, grantee_id)` and
+  `content_shares_question_set_grantee_key UNIQUE (question_set_id, grantee_id)`: each binds one kind,
+  because NULLs are distinct, and each serves the owner's list and the access predicates' lookup;
+- `content_shares_grantee_idx (grantee_id, created_at DESC)` for Shared with me, `listTests?include=shared`
+  and a bank question's access.
+
+The app role holds all four privileges. Stop sharing and Remove from my list delete the row and nothing
+else: an assignment reaches its version through its own scope, never through a grant. A soft-deleted test
+keeps its grants, which every read ignores; a set's delete removes its grants in the same statement. R10
+widens the table with `word_list_id` and `course_id`, each a plain `ON DELETE CASCADE` FK, by replacing the
+three CHECKs (the file's header). The access SQL is defined once, in `shared/visibility` (`TestAccess`,
+`SetAccess`, `SharedTestIDs`, `QuestionAccess`): `owner` for the owner and `scope.all`, the caller's grant
+level, or NULL.
+
+The four new `RESTRICT` keys to `users` (`question_sets_owner_id_fkey`, `question_sets_created_by_fkey`,
+`question_set_items_added_by_fkey`, `content_shares_granted_by_fkey`) report `referencedBy: owned_content`.
+They have no index of their own, so deleting a user scans these small tables.
+
+`00161_add_co_editing_provenance.sql` adds `tests.updated_by` and `questions.updated_by`, nullable,
+→ `users` `ON DELETE SET NULL`, each FK added `NOT VALID` and validated in the same file, with no fill
+trigger (D-74). Every R7 write of a test or a bank question sets it to the actor (a renumbering, a media
+replacement and a fork included), and `409 STALE_WRITE` names that writer (`shared/provenance`). The R6
+binary never names the column, so a row it updates after an R7 write keeps the R7 writer while
+`updated_at` moves. After a rollback to v0.13, before R7 takes traffic again, clear what v0.13 wrote, with
+the `updated_at` triggers disabled as `00060` does:
+
+```sql
+UPDATE app.tests SET updated_by = NULL WHERE updated_at >= :rolled_back_at;
+UPDATE app.questions SET updated_by = NULL WHERE updated_at >= :rolled_back_at;
+```
+
+_Part 3 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2) · [Next](Plan-20-Data-Model-Part-4)_
 
 
 ---
