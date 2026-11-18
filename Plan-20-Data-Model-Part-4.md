@@ -163,6 +163,51 @@ email says is read again when it is sent. The function is `SECURITY INVOKER` wit
 no `EXECUTE` for `PUBLIC`, as 00139's users guard is. `privileges_test.go` pins the grants in both
 directions, and its Down restores 00172's grants exactly.
 
+## 67. Assignment modes and time on the paper (T-F1.2, D-81)
+
+`00174_assignment_modes.sql` adds F1's mode to assignments and the time on the paper to attempts
+([`docs/plan/77f-f1-assignment-modes.md`](Plan-77f-F1-Assignment-Modes), spec §10.2, §10.6 and §13.3):
+
+```sql
+CREATE TYPE app.assignment_mode AS ENUM ('strict', 'flexible');
+
+ALTER TABLE app.assignments ADD COLUMN mode app.assignment_mode NOT NULL DEFAULT 'strict';
+
+ALTER TABLE app.attempts
+  ADD COLUMN active_ms bigint,                 -- attempts_active_ms_check: active_ms >= 0
+  ADD COLUMN active_reported_at timestamptz;
+
+GRANT SELECT (mode) ON app.assignments TO quizzivy_maintenance;
+```
+
+- **`assignments.mode`.** `strict` is the product as it was at v0.14.0; `flexible` makes an attempt's
+  deadline its student's close and never acts on an absence. The default is a constant, which
+  PostgreSQL 18 stores as metadata, so no row is rewritten, every existing assignment reads strict,
+  and the v0.14.0 binary's insert, which names no such column, writes strict during the rolling
+  deploy. `duration_minutes` and the leaving rule (`integrity_max_focus_loss`,
+  `integrity_on_limit_exceeded`) stay `NOT NULL` and are stored, unapplied, under flexible: a nullable
+  time limit would break the v0.14.0 binary's scan and a required response field. `app` now holds seven
+  enum types (`migrate_test.go`).
+- **`attempts.active_ms` and `active_reported_at`.** The paper's visible time as the engine reports it,
+  capped by the server's clock, and the moment of the current session's last report. NULL is "not
+  measured": a row from before F1, and one the v0.14.0 binary inserts during the deploy, which names
+  neither column. A start writes `0` and its `started_at`. A resume moves `active_reported_at` to its
+  time on a measured row and leaves a NULL one NULL. A save or an events flush that names `activeMs`
+  adds `least(activeMs, now − active_reported_at + 5 s)`, never below zero, and sets
+  `active_reported_at = now`, in the transaction that writes the request, only while the attempt is `in_progress`, its
+  deadline has not passed and the request's session is the current one (`creditActive`). The monitor
+  and the attempt review read `active_ms / 1000`.
+- **The check** is added `NOT VALID` and validated in the same file, as `00147` does: every row is
+  NULL, so the validation finds nothing. `lock_timeout` is 5 s in the Up and the Down, so a lock the
+  file cannot get fails it at once rather than queueing writers behind the `ACCESS EXCLUSIVE` its
+  `ALTER`s take. The file adds no index.
+- **The grant.** `cmd/maintenance window-schedule` recomputes a flexible attempt's deadline from its
+  student's close instead of adding the window's length (spec §13.9), so it reads `mode` beside the
+  columns `00139` grants (§55). `privileges_test.go` pins it.
+- **The Down** refuses while a flexible assignment exists (D-81); otherwise it revokes the grant and
+  drops the two attempt columns, the mode and the type. goose up, down and up runs in CI, and
+  `TestTheAssignmentModesRollbackRefusesWhileAFlexibleAssignmentExists` pins the refusal.
+
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 
 

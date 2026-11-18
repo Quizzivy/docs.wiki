@@ -683,7 +683,9 @@ the row is closed with `failed_at` and `last_error_code = 'SKIPPED'`, spends no 
 any failed row. A submissions digest's params name the papers announced in its bucket (`attemptIds`), which
 are the ones it counts. Their dedupe keys begin `email:`:
 
-- Notify's (T-R7.13): `email:flagged:{attempt}:{user}`, `email:extended:{assignment}:{user}:{closesUnix}`,
+- Notify's (T-R7.13): `email:flagged:{attempt}:{user}` (plus `:{bucket}`, the Unix time divided by 900 s,
+  for a later counted absence on a flagged flexible paper, F1, §67; `FlaggedAgainBucket`),
+  `email:extended:{assignment}:{user}:{closesUnix}`,
   `email:ready:{attempt}`, `email:submitted:{assignment}:{user}:{bucketUnix}` (plus `:{attempt}` for a paper
   announced after its bucket's email went), `email:message:{conversation}:{user}:{lastClosedId|first}`,
   `email:shared:{kind}:{resource}:{user}:{minute}`, `email:teacher_changed:{class}:{user}:{minute}`;
@@ -1069,7 +1071,7 @@ for anonymised accounts (`email = 'anonymous-' || id || '@anonymous.invalid'`, �
 |---|---|---|---|
 | `organization_settings` | `SELECT` | the three retention columns | the sweep, `retain-integrity` |
 | `attempts` | `SELECT`, `UPDATE` | `id, assignment_id, student_id, status, submitted_at, deadline_at`; `deadline_at` | the sweep and `anonymize-user` read; `window-schedule` extends |
-| `assignments` | `SELECT`, `UPDATE` | `id, created_by, published_at, closed_at, closes_at`; `closes_at` | the same |
+| `assignments` | `SELECT`, `UPDATE` | `id, created_by, published_at, closed_at, closes_at`, and `mode` since `00174` (§67); `closes_at` | the same; `window-schedule` reads `mode` |
 | `assignment_student_overrides` | `SELECT`, `UPDATE` | `assignment_id, student_id, closes_at`; `closes_at` | the answers and events steps read a student's own close; `window-schedule` (T-R4.12b) extends |
 | `attempt_answers` | `SELECT`, `UPDATE` | `attempt_id, question_id, payload`; `payload` | the answers step |
 | `attempt_events` | `SELECT`, `DELETE` | `id, attempt_id, received_at` | the events step |

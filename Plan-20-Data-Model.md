@@ -71,6 +71,7 @@
 - [64. Notification switches and email (T-R7.9, T-R7.13, T-R7.14)](Plan-20-Data-Model-Part-4#64-notification-switches-and-email-t-r79-t-r713-t-r714)
 - [65. Email suppressions (T-R7.15, O-R5.2, D-79)](Plan-20-Data-Model-Part-4#65-email-suppressions-t-r715-o-r52-d-79)
 - [66. The maintenance console's decision email (T-R7.23, O-R7.19, D-80)](Plan-20-Data-Model-Part-4#66-the-maintenance-consoles-decision-email-t-r723-o-r719-d-80)
+- [67. Assignment modes and time on the paper (T-F1.2, D-81)](Plan-20-Data-Model-Part-4#67-assignment-modes-and-time-on-the-paper-t-f12-d-81)
 
 
 ---

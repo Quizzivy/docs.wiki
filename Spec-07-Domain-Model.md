@@ -40,6 +40,7 @@ interface UserPreferences {
   compactTables?: boolean;
   largerTestText?: boolean;
   assignmentDefaults?: {
+    mode?: AssignmentMode;              // F1: the mode a new assignment starts from
     durationMinutes?: number;
     shuffleQuestions?: boolean;
     showScore?: boolean;
@@ -122,15 +123,21 @@ interface Test {
 interface IntegrityPolicy {
   requireFullscreen: boolean;
   blockCopyPaste: boolean;
-  maxFocusLoss: number;                 // -1 = none allowed; 0 = unlimited
-  onLimitExceeded: 'warn' | 'flag' | 'auto_submit';
+  maxFocusLoss: number;                 // -1 = none allowed; 0 = unlimited; stored, not applied under flexible
+  onLimitExceeded: 'warn' | 'flag' | 'auto_submit';   // stored, not applied under flexible
 }
+
+// F1. strict: the deadline is the earlier of the start plus the time limit and
+// the student's close, and the leaving rule acts. flexible: the deadline is the
+// student's close, and no absence submits or locks the paper (§10.2).
+type AssignmentMode = 'strict' | 'flexible';
 
 interface Assignment {
   id; testId; testVersionId; testVersion: number;
   targets: { classIds: string[]; studentIds: string[] };
   window: { opensAt: string; closesAt: string };
-  durationMinutes: number;              // server-enforced
+  mode: AssignmentMode;                 // omitted on a write: strict on a create, the stored mode on an update
+  durationMinutes: number;              // server-enforced under strict; stored, not applied under flexible
   maxAttempts: number;
   shuffleQuestions: boolean; shuffleOptions: boolean;
   review: {
