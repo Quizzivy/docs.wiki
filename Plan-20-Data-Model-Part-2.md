@@ -161,7 +161,7 @@ the file it adds.
 | `00164_create_conversations.sql` | `conversations`, the two partial unique keys and the two side indexes; the app role's only `UPDATE` is `last_message_at` | T-R7.9 |
 | `00165_create_messages.sql` | `messages`, append-only for the app role | T-R7.9, D-75 |
 | `00166_create_conversation_reads.sql` | `conversation_reads`, one pointer per reader per thread; `DELETE` revoked from the app role | T-R7.9 |
-| `00167_create_messaging_ties.sql` | `messaging_ties`, filled from today's members and the audit log; two deferred fill triggers for the R6 binary | T-R7.9, D-76, D-78 |
+| `00167_create_messaging_ties.sql` | `messaging_ties`, filled from today's members and the audit log; two deferred fill triggers for the R6 binary, dropped by `00179` | T-R7.9, D-76, D-78 |
 | `00168_grant_maintenance_question_set_owners.sql` | `SELECT (owner_id)` on `question_sets` to `quizzivy_maintenance` | T-R7.12 |
 | `00169_tie_no_anonymised_account.sql` | the fill triggers skip an anonymised account; deletes anonymised accounts' ties | T-R7.12 |
 | `00170_widen_notification_preference_events.sql` | `notification_preferences_event_check` admits `summary.weekly` | T-R7.13 |
@@ -169,6 +169,11 @@ the file it adds.
 | `00172_create_email_suppressions.sql` | `email_suppressions`; `UPDATE` revoked from the app role | T-R7.15, D-79 |
 | `00173_grant_maintenance_decision_email.sql` | `quizzivy_maintenance` may queue the credit decision email: column grants on `notification_preferences`, `users` and `email_outbox`, `UPDATE` on `ai_credit_requests` narrowed to three columns, the `email_outbox_maintenance_guard` trigger | T-R7.23, O-R7.19, D-80 |
 | `00174_assignment_modes.sql` | enum `app.assignment_mode`; `assignments.mode`, default `strict`; nullable `attempts.active_ms` (`attempts_active_ms_check`, `NOT VALID` then validated) and `active_reported_at`; `SELECT (mode)` on `assignments` to `quizzivy_maintenance`; Down refuses while a flexible assignment exists; `lock_timeout` 5 s | F1 (T-F1.2), D-81, §67 |
+| `00175_create_terms.sql` | `terms`, `terms_no_overlap` (`EXCLUDE USING gist` over the inclusive date range); `lock_timeout` 5 s | T-R8.2, DG-93, D-84, §68 |
+| `00176_create_class_session_series.sql` | `class_session_series` (ISO weekday, 15 to 480 minutes, at most 731 days), `UNIQUE (id, class_id)`; class `CASCADE` | T-R8.2, DG-92, D-82, §68 |
+| `00177_create_class_sessions.sql` | `class_sessions`: one-offs, per-date changes, occurrences with attendance; composite series key `CASCADE`, `UNIQUE (series_id, series_date)` | T-R8.2, D-82, D-83, D-85, §68 |
+| `00178_create_attendance_marks.sql` | `attendance_marks`, present, late or absent; every key `RESTRICT` | T-R8.2, D-85, §68 |
+| `00179_drop_messaging_ties_fill_triggers.sql` | drops `00167`'s two fill triggers and their functions; `messaging_ties` and its rows stay; Down recreates them with `00169`'s bodies | T-R8.2b, D-78, §63, §68 |
 
 Notes on migration mechanics (§13.7):
 
@@ -1515,74 +1520,6 @@ cheap, and a nullable column with no default rewrites nothing. The label reaches
 A session is a family with an unrevoked, unexpired row. The list reads it through
 `refresh_tokens_user_live_idx (user_id) WHERE revoked_at IS NULL`, and the current session's
 lookup by `token_hash` and `refresh_tokens_family_idx`; neither needed a new index.
-
-## 40. Composed text (F-37)
-
-`00103_compose_text_nfc.sql` changes data and no schema. Be Vietnam Pro draws the precomposed
-Vietnamese letters, so text a person typed in a decomposed form (Unikey's "Unicode tổ hợp", a file
-name from a Mac, a paste from a PDF) fell back to another font in a title or a name. From this
-release the server composes the text it stores (spec §12), and this file brings the rows written
-before to the same form.
-
-**What it rewrites.** Each plain column below is set to `normalize(col, NFC)` where it
-`IS NOT NFC NORMALIZED`, one `UPDATE` per column from a single list in a `DO` block:
-`tests` (`title`, `description`), `test_sections` (`title`, `instructions`), `questions`
-(`sample_answer`, `transcript`, `media_alt`, `tags`, and `prompt` and `explanation` only where
-`prompt_content` / `explanation_content` is null), `question_options.text` where `content` is null,
-`question_blank_answers.answer`, `question_groups.title`, `group_stimuli.title`,
-`group_recordings.transcript`, `classes` (`name`, `description`), `users` (`full_name`,
-`display_name`), `media_assets` (`display_name`, `original_filename`), `word_imports.title`,
-`word_import_sources.filename`, `assignments.student_note`, `assignment_student_overrides.reason`
-and `attempts` (`teacher_note`, `void_reason`). A tag array is composed element by element, a
-repeat that composing makes of two spellings is dropped, and the order of first appearance is kept.
-A value is left as it is when composing would take it past the `CHECK` that bounds its column
-(`tests.title` 200, `classes.name` 120, `attempts.teacher_note` 2000 and the rest of the list), which
-only a few scripts can do (U+0958 grows to two characters): no row can stop the deploy.
-
-**What it leaves, and why.** The published versions (`test_version_*`, `test_versions.change_note`)
-are frozen. `attempt_answers` is a student's saved work, and the server composes new saves.
-`attempt_events` and `audit_log` are append-only. Every prose document (`prompt_content`,
-`explanation_content`, `question_options.content`, `question_groups.instructions`,
-`group_stimuli.content`) and the plain text kept beside one are left together: a write checks that
-the text equals the document's projection, SQL cannot derive that projection, and composing the two
-apart breaks the equality where a combining mark opens a text node. The next save of such a row
-composes the pair, and the web composes it where it draws. Emails, passwords, tokens, join codes, ids,
-keys, kinds, statuses and URLs are never composed.
-
-**The accepted answers.** `UNIQUE (blank_id, answer)` would refuse composing a decomposed answer
-whose composed twin exists, so the file first deletes, per blank and per composed form, every row but
-one, preferring the row that is already composed. The grader folds the two spellings into one
-(`normalise` composes both sides), so the answer the deleted row gave is still accepted. The write
-path de-duplicates the same way.
-
-**`updated_at`.** `app.set_updated_at()` sets `updated_at := now()` on every `UPDATE`, unconditionally.
-`tests.updated_at` is the token an open editor sends back with its autosave (a moved one is a 409),
-the lists sort on it, and `word_imports.updated_at` is the clock idle retention reads. So for each of the eight
-tables that has such a trigger (`tests`, `questions`, `question_groups`, `classes`, `assignments`,
-`assignment_student_overrides`, `users`, `word_imports`) the file runs `ALTER TABLE … DISABLE TRIGGER
-<name>` before the rewrite and `ENABLE TRIGGER <name>` after it, in the same transaction. It names the
-trigger: never `ALL`, never `session_replication_role`. The other tables the file touches have no such
-trigger.
-
-**Lock and duration.** One transaction, no batching, no table rewrite, no index build. `DISABLE
-TRIGGER` takes `SHARE ROW EXCLUSIVE` on its table until the transaction commits: a write to one of
-those eight tables (the autosave of a test, a profile edit) waits, and a read does not. The
-`UPDATE`s take `ROW EXCLUSIVE` and block no reader and no writer of another row. Production holds tens
-of questions and a handful of accounts (T-R4.15), so the transaction lasts milliseconds to seconds.
-`SET LOCAL lock_timeout = '5s'` makes it fail instead of wait: a transaction that holds a conflicting
-lock for longer than five seconds makes the migration fail at its first `ALTER TABLE`, rather than queue
-every writer behind it. A failure rolls the whole transaction back, the disabled triggers included
-(`DISABLE TRIGGER` is transactional), so nothing is left half done or disabled, and the deploy is
-retried; the file is idempotent, so a retry, or a second run after the old binary has written
-decomposed text, changes only the rows that are not composed.
-
-**The deploy log.** The `DO` block raises `NOTICE`s: how many decomposed duplicate accepted answers
-were folded, the rows per column that the `CHECK` guard left (with the table and column, nonzero
-counts only), or that every listed column is composed. `TestTheComposeMigration*` captures them
-through pgx's `OnNotice`.
-
-**Down.** A no-op with a comment, a deliberate deviation (D-38). The file is data only and
-forward-safe.
 
 _Part 2 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-1) · [Next](Plan-20-Data-Model-Part-3)_
 

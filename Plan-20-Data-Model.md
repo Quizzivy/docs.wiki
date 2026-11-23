@@ -44,7 +44,7 @@
 - [37. Alt text for a question's image (T-R4.62a)](Plan-20-Data-Model-Part-2#37-alt-text-for-a-questions-image-t-r462a)
 - [38. Per-student overrides (T-R4.12)](Plan-20-Data-Model-Part-2#38-per-student-overrides-t-r412)
 - [39. Where a device last refreshed (T-R4.9)](Plan-20-Data-Model-Part-2#39-where-a-device-last-refreshed-t-r49)
-- [40. Composed text (F-37)](Plan-20-Data-Model-Part-2#40-composed-text-f-37)
+- [40. Composed text (F-37)](Plan-20-Data-Model-Part-3#40-composed-text-f-37)
 - [41. When and where a class meets (T-R4.18)](Plan-20-Data-Model-Part-3#41-when-and-where-a-class-meets-t-r418)
 - [42. The legacy role goes (T-R4.49, T-R3.1)](Plan-20-Data-Model-Part-3#42-the-legacy-role-goes-t-r449-t-r31)
 - [43. Ownership is validated and the fill triggers go (T-R4.49, T-R3.2)](Plan-20-Data-Model-Part-3#43-ownership-is-validated-and-the-fill-triggers-go-t-r449-t-r32)
@@ -66,12 +66,13 @@
 - [59. Rubrics, matching and band grades (T-R6.1b)](Plan-20-Data-Model-Part-3#59-rubrics-matching-and-band-grades-t-r61b)
 - [60. Media in question prose (T-R6.2b, DG-109, D-064)](Plan-20-Data-Model-Part-3#60-media-in-question-prose-t-r62b-dg-109-d-064)
 - [61. Consultation requests (T-R11.6, D18, D-71)](Plan-20-Data-Model-Part-3#61-consultation-requests-t-r116-d18-d-71)
-- [62. Question sets, content shares and co-editing provenance (T-R7.1)](Plan-20-Data-Model-Part-3#62-question-sets-content-shares-and-co-editing-provenance-t-r71)
+- [62. Question sets, content shares and co-editing provenance (T-R7.1)](Plan-20-Data-Model-Part-4#62-question-sets-content-shares-and-co-editing-provenance-t-r71)
 - [63. Messaging (T-R7.9, T-R7.12, D17)](Plan-20-Data-Model-Part-4#63-messaging-t-r79-t-r712-d17)
 - [64. Notification switches and email (T-R7.9, T-R7.13, T-R7.14)](Plan-20-Data-Model-Part-4#64-notification-switches-and-email-t-r79-t-r713-t-r714)
 - [65. Email suppressions (T-R7.15, O-R5.2, D-79)](Plan-20-Data-Model-Part-4#65-email-suppressions-t-r715-o-r52-d-79)
 - [66. The maintenance console's decision email (T-R7.23, O-R7.19, D-80)](Plan-20-Data-Model-Part-4#66-the-maintenance-consoles-decision-email-t-r723-o-r719-d-80)
 - [67. Assignment modes and time on the paper (T-F1.2, D-81)](Plan-20-Data-Model-Part-4#67-assignment-modes-and-time-on-the-paper-t-f12-d-81)
+- [68. Terms, weekly sessions and attendance (T-R8.2, T-R8.2b, DG-92, DG-93)](Plan-20-Data-Model-Part-4#68-terms-weekly-sessions-and-attendance-t-r82-t-r82b-dg-92-dg-93)
 
 
 ---

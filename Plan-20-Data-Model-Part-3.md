@@ -1,5 +1,72 @@
 _Part 3 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2) · [Next](Plan-20-Data-Model-Part-4)_
 
+## 40. Composed text (F-37)
+
+`00103_compose_text_nfc.sql` changes data and no schema. Be Vietnam Pro draws the precomposed
+Vietnamese letters, so text a person typed in a decomposed form (Unikey's "Unicode tổ hợp", a file
+name from a Mac, a paste from a PDF) fell back to another font in a title or a name. From this
+release the server composes the text it stores (spec §12), and this file brings the rows written
+before to the same form.
+
+**What it rewrites.** Each plain column below is set to `normalize(col, NFC)` where it
+`IS NOT NFC NORMALIZED`, one `UPDATE` per column from a single list in a `DO` block:
+`tests` (`title`, `description`), `test_sections` (`title`, `instructions`), `questions`
+(`sample_answer`, `transcript`, `media_alt`, `tags`, and `prompt` and `explanation` only where
+`prompt_content` / `explanation_content` is null), `question_options.text` where `content` is null,
+`question_blank_answers.answer`, `question_groups.title`, `group_stimuli.title`,
+`group_recordings.transcript`, `classes` (`name`, `description`), `users` (`full_name`,
+`display_name`), `media_assets` (`display_name`, `original_filename`), `word_imports.title`,
+`word_import_sources.filename`, `assignments.student_note`, `assignment_student_overrides.reason`
+and `attempts` (`teacher_note`, `void_reason`). A tag array is composed element by element, a
+repeat that composing makes of two spellings is dropped, and the order of first appearance is kept.
+A value is left as it is when composing would take it past the `CHECK` that bounds its column
+(`tests.title` 200, `classes.name` 120, `attempts.teacher_note` 2000 and the rest of the list), which
+only a few scripts can do (U+0958 grows to two characters): no row can stop the deploy.
+
+**What it leaves, and why.** The published versions (`test_version_*`, `test_versions.change_note`)
+are frozen. `attempt_answers` is a student's saved work, and the server composes new saves.
+`attempt_events` and `audit_log` are append-only. Every prose document (`prompt_content`,
+`explanation_content`, `question_options.content`, `question_groups.instructions`,
+`group_stimuli.content`) and the plain text kept beside one are left together: a write checks that
+the text equals the document's projection, SQL cannot derive that projection, and composing the two
+apart breaks the equality where a combining mark opens a text node. The next save of such a row
+composes the pair, and the web composes it where it draws. Emails, passwords, tokens, join codes, ids,
+keys, kinds, statuses and URLs are never composed.
+
+**The accepted answers.** `UNIQUE (blank_id, answer)` would refuse composing a decomposed answer
+whose composed twin exists, so the file first deletes, per blank and per composed form, every row but
+one, preferring the row that is already composed. The grader folds the two spellings into one
+(`normalise` composes both sides), so the answer the deleted row gave is still accepted. The write
+path de-duplicates the same way.
+
+**`updated_at`.** `app.set_updated_at()` sets `updated_at := now()` on every `UPDATE`, unconditionally.
+`tests.updated_at` is the token an open editor sends back with its autosave (a moved one is a 409),
+the lists sort on it, and `word_imports.updated_at` is the clock idle retention reads. So for each of the eight
+tables that has such a trigger (`tests`, `questions`, `question_groups`, `classes`, `assignments`,
+`assignment_student_overrides`, `users`, `word_imports`) the file runs `ALTER TABLE … DISABLE TRIGGER
+<name>` before the rewrite and `ENABLE TRIGGER <name>` after it, in the same transaction. It names the
+trigger: never `ALL`, never `session_replication_role`. The other tables the file touches have no such
+trigger.
+
+**Lock and duration.** One transaction, no batching, no table rewrite, no index build. `DISABLE
+TRIGGER` takes `SHARE ROW EXCLUSIVE` on its table until the transaction commits: a write to one of
+those eight tables (the autosave of a test, a profile edit) waits, and a read does not. The
+`UPDATE`s take `ROW EXCLUSIVE` and block no reader and no writer of another row. Production holds tens
+of questions and a handful of accounts (T-R4.15), so the transaction lasts milliseconds to seconds.
+`SET LOCAL lock_timeout = '5s'` makes it fail instead of wait: a transaction that holds a conflicting
+lock for longer than five seconds makes the migration fail at its first `ALTER TABLE`, rather than queue
+every writer behind it. A failure rolls the whole transaction back, the disabled triggers included
+(`DISABLE TRIGGER` is transactional), so nothing is left half done or disabled, and the deploy is
+retried; the file is idempotent, so a retry, or a second run after the old binary has written
+decomposed text, changes only the rows that are not composed.
+
+**The deploy log.** The `DO` block raises `NOTICE`s: how many decomposed duplicate accepted answers
+were folded, the rows per column that the `CHECK` guard left (with the table and column, nonzero
+counts only), or that every listed column is composed. `TestTheComposeMigration*` captures them
+through pgx's `OnNotice`.
+
+**Down.** A no-op with a comment, a deliberate deviation (D-38). The file is data only and
+forward-safe.
 ## 41. When and where a class meets (T-R4.18)
 
 `00104_add_classes_schedule_room.sql` adds two nullable columns. Down drops the two constraints,
@@ -23,6 +90,10 @@ The commands trim both and store NULL for a value that is blank once trimmed, so
 meets an empty string. The checks scan `classes` once while the columns are added; a nullable column
 with no default rewrites nothing. Both columns are read by the teacher's class reads, by the class a
 student joins and by the student's own classes; neither reaches an index, a log or an audit row.
+Since R8 (T-R8.7, §68) the API derives a class's `schedule` and `room` from its active weekly series:
+`schedule_label` is the schedule's `label` beside the slots, and the column `room` is the class's own
+room (`ownRoom` on the teacher's reads); the derived `room` is it when set, else the one room every
+active series shares, else NULL.
 
 The class average (`Class.averageScore`) is derived, not stored. It reads the best graded attempt of
 each live member on each assignment that targets the class, through
@@ -1381,72 +1452,6 @@ step runs under the sweep's one switch (O-R11.5).
 `00157_add_organization_lead_recipients.sql` adds `lead_recipients text[] NOT NULL DEFAULT '{}'` with
 `CHECK (cardinality(lead_recipients) <= 5)` to `app.organization_settings`: the addresses told of each new request,
 stored lower-case. The constant default needs no fill. Both files set `lock_timeout = '5s'` and have a working Down.
-
-## 62. Question sets, content shares and co-editing provenance (T-R7.1)
-
-Three files, two new empty tables and two nullable columns on populated ones. No index is built on a
-populated table, so none is `NO TRANSACTION`; each sets `lock_timeout = '5s'` and has a working Down.
-
-`00159_create_question_sets.sql` adds `app.question_sets`, a named, ordered selection of its owner's
-standalone bank questions (DG-90, interim):
-
-- `owner_id` and `created_by` → `users` `ON DELETE RESTRICT`, `updated_by` → `users` `ON DELETE SET NULL`;
-- `name` of 1 to 120 characters after `btrim`, `description` of at most 500, or `NULL`;
-- `created_at`, `updated_at` (by `app.set_updated_at()`) and `deleted_at`: a set is soft-deleted, and
-  the app role has no `DELETE` on the table;
-- `question_sets_owner_idx (owner_id, updated_at DESC) WHERE deleted_at IS NULL` for the owner's list.
-
-`app.question_set_items` holds references, not copies: PK `(set_id, question_id)`, so a set holds a
-question once; `ordinal` (not negative) under `question_set_items_ordinal_key UNIQUE (set_id, ordinal)
-DEFERRABLE INITIALLY IMMEDIATE` (D-13's reorder inside one transaction); `set_id` `ON DELETE CASCADE`;
-`question_id` `ON DELETE RESTRICT`, with `question_set_items_question_idx (question_id)`, which serves the
-purge check and copy-on-write's count of a question's other uses (T-R7.6); `added_by` `RESTRICT` and
-`added_at`. The app role holds all four privileges on items. A question's soft delete removes its items under
-its row lock, and a hard purge of a held question is refused. Every insert into this table takes
-`LockForDraftUse` on the question first, as `test_section_questions` does. A set holds at most 500
-questions (the domain's cap, not a constraint).
-
-`00160_create_content_shares.sql` adds `app.content_shares`, one grant of a test or a set to a teacher:
-
-- `kind` (`test` or `question_set`, `content_shares_kind_check`) and one nullable FK per kind, `test_id`
-  and `question_set_id`, each `ON DELETE CASCADE`; `content_shares_one_resource`
-  (`num_nonnulls(test_id, question_set_id) = 1`) and `content_shares_kind_matches`
-  (`(kind = 'test') = (test_id IS NOT NULL)`) bind the kind to its column (D-72);
-- `grantee_id` → `users` `ON DELETE CASCADE`, `access` (`use` or `edit`), `granted_by` → `users`
-  `ON DELETE RESTRICT`, an optional `message` of 1 to 500 characters, `created_at`, `updated_at` (trigger);
-- no owner column (D-73): the owner is the resource's current owner, so R5's transfer moves every grant
-  without a write, and T-R7.8's transfer deletes only the grants whose grantee now owns what they name,
-  each audited `share.revoked` by the Admin;
-- `content_shares_test_grantee_key UNIQUE (test_id, grantee_id)` and
-  `content_shares_question_set_grantee_key UNIQUE (question_set_id, grantee_id)`: each binds one kind,
-  because NULLs are distinct, and each serves the owner's list and the access predicates' lookup;
-- `content_shares_grantee_idx (grantee_id, created_at DESC)` for Shared with me, `listTests?include=shared`
-  and a bank question's access.
-
-The app role holds all four privileges. Stop sharing and Remove from my list delete the row and nothing
-else: an assignment reaches its version through its own scope, never through a grant. A soft-deleted test
-keeps its grants, which every read ignores; a set's delete removes its grants in the same statement. R10
-widens the table with `word_list_id` and `course_id`, each a plain `ON DELETE CASCADE` FK, by replacing the
-three CHECKs (the file's header). The access SQL is defined once, in `shared/visibility` (`TestAccess`,
-`SetAccess`, `SharedTestIDs`, `QuestionAccess`): `owner` for the owner and `scope.all`, the caller's grant
-level, or NULL.
-
-The four new `RESTRICT` keys to `users` (`question_sets_owner_id_fkey`, `question_sets_created_by_fkey`,
-`question_set_items_added_by_fkey`, `content_shares_granted_by_fkey`) report `referencedBy: owned_content`.
-They have no index of their own, so deleting a user scans these small tables.
-
-`00161_add_co_editing_provenance.sql` adds `tests.updated_by` and `questions.updated_by`, nullable,
-→ `users` `ON DELETE SET NULL`, each FK added `NOT VALID` and validated in the same file, with no fill
-trigger (D-74). Every R7 write of a test or a bank question sets it to the actor (a renumbering, a media
-replacement and a fork included), and `409 STALE_WRITE` names that writer (`shared/provenance`). The R6
-binary never names the column, so a row it updates after an R7 write keeps the R7 writer while
-`updated_at` moves. After a rollback to v0.13, before R7 takes traffic again, clear what v0.13 wrote, with
-the `updated_at` triggers disabled as `00060` does:
-
-```sql
-UPDATE app.tests SET updated_by = NULL WHERE updated_at >= :rolled_back_at;
-UPDATE app.questions SET updated_by = NULL WHERE updated_at >= :rolled_back_at;
-```
 
 _Part 3 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2) · [Next](Plan-20-Data-Model-Part-4)_
 

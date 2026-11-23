@@ -16,7 +16,9 @@ GET    /public/organization             -> {name, shortName, website, contactEma
                                           everyone, Cache-Control public 300 s, 120/min and 2,000/h per IP
 GET    /public/organization/logo        ?variant=light|dark&v=<sha256> -> the logo bytes, nosniff, a PNG attachment; 404
                                           when there is none; 300/min per IP
-POST   /join/preview                    {joinCode} → {classId, className, teacherName}
+POST   /join/preview                    {joinCode} → {classId, className, teacherName, schedule, room}, exactly
+                                          these five keys (R8); schedule is ClassSchedule {slots, label} or null
+                                          and room derived, read only for a usable code (§6.5)
 POST   /auth/login                      {email,password} → {accessToken,user: CurrentUser}; 403 PASSWORD_SIGN_IN_DISABLED
                                           while the centre has password sign-in off (§5.6)
 POST   /auth/google                     {code,codeVerifier,redirectUri,joinCode?} → {accessToken,user: CurrentUser}; 403
@@ -85,7 +87,9 @@ POST   /auth/sessions/revoke-others     → {revoked}; 401 as above; moves the e
 
 # teacher
 GET    /teacher/dashboard?range=7d|14d|30d → Dashboard (default 14d; own teaching); since R5 without
-                                          openAssignments, activeStudents, totalStudents, recentAttempts
+                                          openAssignments, activeStudents, totalStudents, recentAttempts;
+                                          today is at most 40 items, assignment opens and closes and (R8)
+                                          {kind: session, at, sessionId, classId, className, room}
 GET    /teacher/summary?audience=      → TeacherSummary {liveAssignments,answersToGrade,unreadNotifications,
                                           sharedWithMe,unreadMessages}; the notification count is of one console's
                                           kinds when audience is given; sharedWithMe counts live grants to the
@@ -215,13 +219,20 @@ POST   /teacher/students/:id/reset-password
 GET    /teacher/classes?q=&page=&limit=&status=&withCodes=
                                           rows carry joinCode in full, its code opened only with
                                           withCodes=true for a holder of teaching.classes.write and
-                                          only where getJoinCode would open it; Cache-Control no-store
+                                          only where getJoinCode would open it; Cache-Control no-store.
+                                          Since R8 a Class and a row carry schedule {slots: [{weekday,
+                                          startTime, durationMinutes}] (≤14), label} from the series active
+                                          today or later, room derived (the class's own, else the one room
+                                          every active series shares, else null) and ownRoom, the stored
+                                          room an edit form reads; an archived class's schedule is its
+                                          label and its own room
 POST   /teacher/classes                 {name, description, scheduleLabel, room, selfJoinEnabled}
 GET    /teacher/classes/:id
 PATCH  /teacher/classes/:id             {name, description, scheduleLabel, room, selfJoinEnabled, archived};
                                           an omitted scheduleLabel or room keeps its value, null or blank clears it
 DELETE /teacher/classes/:id             archived only, else 409 RESOURCE_NOT_ARCHIVED;
-                                          409 RESOURCE_REFERENCED {referencedBy}
+                                          409 RESOURCE_REFERENCED {referencedBy}, attendance for a class
+                                          with a mark (R8); its series and sessions go with it
 POST   /teacher/classes/:id/members | DELETE /teacher/classes/:id/members/:userId
 GET    /teacher/classes/:id/join-code   → {code, hint, legacy, expiresAt, maxUses, usesCount}
                                           Cache-Control no-store; code null for one sealed under a key
@@ -231,6 +242,60 @@ POST   /teacher/classes/:id/join-code   rotate {expiresInDays, maxUses} → {cod
                                           expiresAt is 23:59:59 of the last day in the caller's zone (§6.1);
                                           409 CLASS_ARCHIVED for an archived class, nothing written (§6.4)
 DELETE /teacher/classes/:id/join-code   revoke, disable self-join
+
+# teacher: timetable (R8, DG-92; writes teaching.classes.write; every write locks the class row, and
+# a session of an archived class from its archiving on answers 404)
+POST   /teacher/classes/:id/sessions    {date, startTime "HH:MM", durationMinutes 15-480, room?|null, repeatWeekly,
+                                          endsOn?} → 201 ClassSession, the first; repeatWeekly makes a series on
+                                          the date's weekday to endsOn, else the end of the term holding the
+                                          date (at most 731 days), else open-ended, in the caller's zone; room
+                                          left out is the class's own; 400 naming endsOn (without repeatWeekly,
+                                          before date, past two years) or date (more than two years ahead);
+                                          409 CLASS_ARCHIVED
+PATCH  /teacher/sessions/:sessionId     {date?, startTime?, durationMinutes?, room?|null, note?|null, cancelled?}
+                                          → ClassSession; on an occurrence it writes the date's row, keeping its
+                                          scheduled date, and room null gives the series' room back; an
+                                          occurrence edited back to its series keeps no row
+DELETE /teacher/sessions/:sessionId     a one-off → 204; 409 SESSION_IN_SERIES for an occurrence (cancel it
+                                          instead), 409 SESSION_HAS_ATTENDANCE
+PATCH  /teacher/session-series/:seriesId {fromDate, weekday?, startTime?, durationMinutes?, room?|null}
+                                          → {series, droppedChanges}; the old series ends before the change and a
+                                          new one starts, never rewriting the past: fromDate is today or later in
+                                          the series' zone, and the change starts after any later date the old
+                                          series keeps (one with attendance, or moved earlier), so tomorrow when
+                                          today's has attendance; the date rows it drops are counted; a series
+                                          that has not begun changes in place; 400 naming fromDate
+POST   /teacher/session-series/:seriesId/end {lastDate} → SessionSeries, or 204 when it was removed (it had not
+                                          begun and lastDate is before its first date); 400 naming lastDate
+                                          before yesterday, after the current last date or past two years;
+                                          409 SESSION_HAS_ATTENDANCE when a later occurrence has attendance;
+                                          later date rows without attendance go
+GET    /teacher/calendar?from=&to=&classId= → {sessions, assignmentEvents [{kind opens|closes, at, assignmentId,
+                                          title, classNames}], terms}; workspace.teacher; dates in the caller's
+                                          zone, to exclusive, 1 to 42 days (else 400 naming to); sessions of the
+                                          classes in scope, cancelled included; events of the published
+                                          assignments the caller reaches, on each assignment's own window (an
+                                          early close is the close), without per-student overrides; terms that
+                                          end on or after from; a classId outside scope 404
+GET    /teacher/attendance/sessions?classId=&before=&since=&marked=&limit= → {items [{id, classId, className,
+                                          room, startsAt, marked, studentCount, counts|null}], nextBefore,
+                                          notMarked}; teaching.attendance; started (startsAt ≤ now), uncancelled
+                                          sessions in scope, newest first, 20 a page, never splitting sessions
+                                          that start at one instant; notMarked counts every started session
+                                          without attendance in scope (and classId), whatever the page
+GET    /teacher/sessions/:sessionId/attendance → {session, term|null, rateScope term|overall, counts {present,
+                                          late, absent, unmarked}, students [{studentId, fullName, avatarUrl,
+                                          status|null, note|null, rate|null}]}; teaching.attendance; the roster
+                                          is the class's active student-role members plus anyone marked on the
+                                          session; rate is a whole percent rounded half up, (present + late) over
+                                          the marked, uncancelled sessions of the term holding today in the
+                                          caller's zone, or of every session, null when none counts
+PUT    /teacher/sessions/:sessionId/attendance {marks [{studentId, status|null, note?|null}] (1-200)} → the GET
+                                          shape; status null unmarks and drops the note; note absent keeps, null
+                                          or blank clears, 1-500; 422 SESSION_NOT_STARTED more than 15 minutes
+                                          before the start, 409 SESSION_CANCELLED, 422 VALIDATION_FAILED naming
+                                          the students off the roster or with a note and no status; one
+                                          attendance.saved audit row, none when nothing changed
 
 # teacher: question sets (content.questions.write; R7)
 GET    /teacher/question-sets           → {items}: the caller's own sets
@@ -416,7 +481,7 @@ POST   /admin/user-imports/:id/sheet    (people.users.manage) the importer only 
 
 # admin: classes across teachers (scope.all; T-R5.11)
 GET    /admin/classes                   ?tab=active|archived&q&teacher=disabled&page&limit (10, 20 or 50) → {items: [{id,
-                                          name, scheduleLabel, room, teacher {id, name, avatarUrl, disabled} | null,
+                                          name, scheduleLabel, room (derived, R8), schedule, teacher {id, name, avatarUrl, disabled} | null,
                                           studentCount, joinCode {code, expiresAt, maxUses, usesCount} | null, createdAt}],
                                           page, facets {active, archived}, disabledTeacherClasses}; every code in full, so
                                           no-store and 60/min and 600/h per actor
@@ -437,6 +502,14 @@ POST   /admin/settings/retention-impact {retention} -> {answers {attempts, answe
                                           skippedOwners} | null}: what tonight's sweep would do under it (§13.3); writes nothing
 POST   /admin/settings/logo             multipart {file, variant light|dark} -> {sha256, type, width, height}; 413 | 415
                                           MEDIA_TYPE_UNSUPPORTED (not a PNG) | MEDIA_UNREADABLE | IMAGE_DIMENSIONS; 20 an hour
+
+# admin: terms (system.settings.write; R8, DG-93)
+GET    /admin/settings/terms            → {items [{id, name, startsOn, endsOn, state current|upcoming|past}]}, newest
+                                          first, state on today in the caller's zone
+POST   /admin/settings/terms            {name, startsOn, endsOn} → 201 Term | PATCH /:id {name?, startsOn?, endsOn?}
+                                          → Term | DELETE /:id → 204; dates inclusive; 400 naming endsOn before
+                                          startsOn, or a blank name; 409 TERM_OVERLAPS {termId, name}, from the
+                                          exclusion constraint; audited term.created, term.updated, term.deleted
 
 # admin: audit log (system.audit.read; §13.4)
 GET    /admin/audit-log                 ?category=accounts|classes|attempts|tests|media|imports&q&range=today|7d|30d|all|custom
@@ -469,7 +542,15 @@ POST   /admin/ai/credit-requests/:id/approve | /decline → {request, allowance}
 
 # student
 POST   /app/classes/join                {joinCode} → Class      (already-authed path)
-GET    /app/classes
+GET    /app/classes                     → MyClass rows; since R8 each carries schedule and room, derived as
+                                          the teacher's are, and no date, note or count
+GET    /app/week?start=YYYY-MM-DD       → {start, end, days [{date, items}] (7)}; learning.take_tests (R8): start is
+                                          moved to its ISO week's Monday in the student's zone, today's week by
+                                          default; items are {kind: session, classId, className, startsAt,
+                                          durationMinutes, room, note, cancelled} for the classes the student is
+                                          a member of now, not archived, and {kind: due, assignmentId, title,
+                                          closesAt, state not_started|in_progress, durationMinutes|null} for
+                                          the assignments that close for them in the week, not handed in
 GET    /app/assignments                 → {dueNow,upcoming,completed}; a card with a live attempt
                                           carries liveAnsweredCount
 GET    /app/assignments/:id

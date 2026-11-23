@@ -1,5 +1,71 @@
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 
+## 62. Question sets, content shares and co-editing provenance (T-R7.1)
+
+Three files, two new empty tables and two nullable columns on populated ones. No index is built on a
+populated table, so none is `NO TRANSACTION`; each sets `lock_timeout = '5s'` and has a working Down.
+
+`00159_create_question_sets.sql` adds `app.question_sets`, a named, ordered selection of its owner's
+standalone bank questions (DG-90, interim):
+
+- `owner_id` and `created_by` → `users` `ON DELETE RESTRICT`, `updated_by` → `users` `ON DELETE SET NULL`;
+- `name` of 1 to 120 characters after `btrim`, `description` of at most 500, or `NULL`;
+- `created_at`, `updated_at` (by `app.set_updated_at()`) and `deleted_at`: a set is soft-deleted, and
+  the app role has no `DELETE` on the table;
+- `question_sets_owner_idx (owner_id, updated_at DESC) WHERE deleted_at IS NULL` for the owner's list.
+
+`app.question_set_items` holds references, not copies: PK `(set_id, question_id)`, so a set holds a
+question once; `ordinal` (not negative) under `question_set_items_ordinal_key UNIQUE (set_id, ordinal)
+DEFERRABLE INITIALLY IMMEDIATE` (D-13's reorder inside one transaction); `set_id` `ON DELETE CASCADE`;
+`question_id` `ON DELETE RESTRICT`, with `question_set_items_question_idx (question_id)`, which serves the
+purge check and copy-on-write's count of a question's other uses (T-R7.6); `added_by` `RESTRICT` and
+`added_at`. The app role holds all four privileges on items. A question's soft delete removes its items under
+its row lock, and a hard purge of a held question is refused. Every insert into this table takes
+`LockForDraftUse` on the question first, as `test_section_questions` does. A set holds at most 500
+questions (the domain's cap, not a constraint).
+
+`00160_create_content_shares.sql` adds `app.content_shares`, one grant of a test or a set to a teacher:
+
+- `kind` (`test` or `question_set`, `content_shares_kind_check`) and one nullable FK per kind, `test_id`
+  and `question_set_id`, each `ON DELETE CASCADE`; `content_shares_one_resource`
+  (`num_nonnulls(test_id, question_set_id) = 1`) and `content_shares_kind_matches`
+  (`(kind = 'test') = (test_id IS NOT NULL)`) bind the kind to its column (D-72);
+- `grantee_id` → `users` `ON DELETE CASCADE`, `access` (`use` or `edit`), `granted_by` → `users`
+  `ON DELETE RESTRICT`, an optional `message` of 1 to 500 characters, `created_at`, `updated_at` (trigger);
+- no owner column (D-73): the owner is the resource's current owner, so R5's transfer moves every grant
+  without a write, and T-R7.8's transfer deletes only the grants whose grantee now owns what they name,
+  each audited `share.revoked` by the Admin;
+- `content_shares_test_grantee_key UNIQUE (test_id, grantee_id)` and
+  `content_shares_question_set_grantee_key UNIQUE (question_set_id, grantee_id)`: each binds one kind,
+  because NULLs are distinct, and each serves the owner's list and the access predicates' lookup;
+- `content_shares_grantee_idx (grantee_id, created_at DESC)` for Shared with me, `listTests?include=shared`
+  and a bank question's access.
+
+The app role holds all four privileges. Stop sharing and Remove from my list delete the row and nothing
+else: an assignment reaches its version through its own scope, never through a grant. A soft-deleted test
+keeps its grants, which every read ignores; a set's delete removes its grants in the same statement. R10
+widens the table with `word_list_id` and `course_id`, each a plain `ON DELETE CASCADE` FK, by replacing the
+three CHECKs (the file's header). The access SQL is defined once, in `shared/visibility` (`TestAccess`,
+`SetAccess`, `SharedTestIDs`, `QuestionAccess`): `owner` for the owner and `scope.all`, the caller's grant
+level, or NULL.
+
+The four new `RESTRICT` keys to `users` (`question_sets_owner_id_fkey`, `question_sets_created_by_fkey`,
+`question_set_items_added_by_fkey`, `content_shares_granted_by_fkey`) report `referencedBy: owned_content`.
+They have no index of their own, so deleting a user scans these small tables.
+
+`00161_add_co_editing_provenance.sql` adds `tests.updated_by` and `questions.updated_by`, nullable,
+→ `users` `ON DELETE SET NULL`, each FK added `NOT VALID` and validated in the same file, with no fill
+trigger (D-74). Every R7 write of a test or a bank question sets it to the actor (a renumbering, a media
+replacement and a fork included), and `409 STALE_WRITE` names that writer (`shared/provenance`). The R6
+binary never names the column, so a row it updates after an R7 write keeps the R7 writer while
+`updated_at` moves. After a rollback to v0.13, before R7 takes traffic again, clear what v0.13 wrote, with
+the `updated_at` triggers disabled as `00060` does:
+
+```sql
+UPDATE app.tests SET updated_by = NULL WHERE updated_at >= :rolled_back_at;
+UPDATE app.questions SET updated_by = NULL WHERE updated_at >= :rolled_back_at;
+```
+
 ## 63. Messaging (T-R7.9, T-R7.12, D17)
 
 Five new empty tables, `00163` to `00167`, plus two follow-ups in T-R7.12. Each of `00163` to `00167` checks
@@ -52,9 +118,9 @@ nothing. The app role holds `SELECT` and `INSERT`. Before the fill the file adds
 `class_members_fill_messaging_ties` (after insert on `class_members`) and `classes_fill_messaging_ties` (after
 an update that changes `teacher_id`), `DEFERRABLE INITIALLY DEFERRED`, each `ON CONFLICT DO NOTHING`, so the
 R6 binary's enrolments during the rolling deploy are tied at their commit (D-78). Their functions are
-`SECURITY INVOKER`, with `search_path` pinned and `EXECUTE` revoked from `PUBLIC`. **R8's contract step drops
-both triggers and both functions.** Creating them holds `SHARE ROW EXCLUSIVE` on `class_members` and
-`classes` until the file commits.
+`SECURITY INVOKER`, with `search_path` pinned and `EXECUTE` revoked from `PUBLIC`. Creating them held
+`SHARE ROW EXCLUSIVE` on `class_members` and `classes` until the file committed. **`00179` (R8's contract
+step, T-R8.2b) dropped both triggers and both functions** (§68); the table and its rows stay.
 
 `quizzivy_maintenance` holds `DELETE` on the five tables and `SELECT` only on the columns D16's anonymisation
 finds rows by (D-77): `message_attachments (id, uploaded_by)`, `conversations (id, kind, staff_id,
@@ -207,6 +273,162 @@ GRANT SELECT (mode) ON app.assignments TO quizzivy_maintenance;
 - **The Down** refuses while a flexible assignment exists (D-81); otherwise it revokes the grant and
   drops the two attempt columns, the mode and the type. goose up, down and up runs in CI, and
   `TestTheAssignmentModesRollbackRefusesWhileAFlexibleAssignmentExists` pins the refusal.
+
+## 68. Terms, weekly sessions and attendance (T-R8.2, T-R8.2b, DG-92, DG-93)
+
+Four files, each a new empty table in one transaction, none `NO TRANSACTION`, so the R7 binary is
+unaffected during the rolling deploy. Each sets `lock_timeout = '5s'`, because its foreign keys take
+`SHARE ROW EXCLUSIVE` on `users`, `classes` or the table before it until the file commits.
+`quizzivy_app` holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on all four through `00009`'s default
+privileges; `quizzivy_maintenance` holds nothing on them. Each Down drops its table. A fifth,
+`00179`, is R8's contract step for R7 (below).
+
+`00175_create_terms.sql`, the centre's terms (DG-93), kept by admins under Admin › System settings
+(`system.settings.write`):
+
+```sql
+CREATE TABLE app.terms (
+  id         uuid PRIMARY KEY DEFAULT uuidv7(),
+  name       text NOT NULL,                  -- terms_name_check: length(btrim(name)) BETWEEN 1 AND 60
+  starts_on  date NOT NULL,
+  ends_on    date NOT NULL,                  -- terms_ends_on_check: ends_on >= starts_on
+  created_by uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),   -- terms_set_updated_at
+  CONSTRAINT terms_no_overlap EXCLUDE USING gist (daterange(starts_on, ends_on, '[]') WITH &&)
+);
+```
+
+Both ends are inclusive, so two terms sharing a day, a last day included, overlap. The exclusion
+constraint holds the rule against two admins saving at once, and T-R8.3 answers its `23P01` as
+`TERM_OVERLAPS` without a pre-check (D-84): the write runs under a savepoint, and only after a refusal
+is the term it met read. A range type carries its own GiST operator class, so no extension is needed.
+The constraint's index also serves `CurrentTerm(date)`.
+
+`00176_create_class_session_series.sql`, a class's weekly session (DG-92):
+
+```sql
+CREATE TABLE app.class_session_series (
+  id               uuid PRIMARY KEY DEFAULT uuidv7(),
+  class_id         uuid NOT NULL REFERENCES app.classes(id) ON DELETE CASCADE,
+  weekday          smallint NOT NULL,        -- _weekday_check: BETWEEN 1 AND 7, ISO (1 = Monday)
+  start_time       time NOT NULL,
+  duration_minutes smallint NOT NULL,        -- _duration_minutes_check: BETWEEN 15 AND 480
+  room             text,                     -- _room_check: char_length BETWEEN 1 AND 60
+  starts_on        date NOT NULL,
+  ends_on          date,                     -- _ends_on_check: NULL or >= starts_on
+                                             -- _two_years: NULL or <= starts_on + 731
+  time_zone        text NOT NULL,            -- _time_zone_check: char_length BETWEEN 1 AND 64
+  created_by       uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  created_at, updated_at                     -- class_session_series_set_updated_at
+  CONSTRAINT class_session_series_id_class_id_key UNIQUE (id, class_id)
+);
+CREATE INDEX class_session_series_class_idx ON app.class_session_series (class_id);
+```
+
+The zone is the creating teacher's (O-R8.4); its validity is checked in Go with `time.LoadLocation`,
+and the column bounds only its length, as `users.time_zone` does. An open-ended series is bounded at
+read time by the requested range, and the command refuses a first date more than two years ahead and
+caps a term-derived end at 731 days. `UNIQUE (id, class_id)` is the target of the sessions' composite
+key.
+
+`00177_create_class_sessions.sql`, the stored sessions:
+
+```sql
+CREATE TABLE app.class_sessions (
+  id               uuid PRIMARY KEY DEFAULT uuidv7(),
+  class_id         uuid NOT NULL REFERENCES app.classes(id) ON DELETE CASCADE,
+  series_id        uuid,
+  series_date      date,                     -- class_sessions_occurrence_check: both NULL or both set
+  starts_at        timestamptz NOT NULL,
+  duration_minutes smallint NOT NULL,        -- 15 to 480
+  room             text,                     -- 1 to 60
+  note             text,                     -- 1 to 200
+  cancelled_at     timestamptz,
+  created_by       uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  created_at, updated_at,                    -- class_sessions_set_updated_at
+  CONSTRAINT class_sessions_series_id_class_id_fkey FOREIGN KEY (series_id, class_id)
+    REFERENCES app.class_session_series (id, class_id) ON DELETE CASCADE,
+  CONSTRAINT class_sessions_series_id_series_date_key UNIQUE (series_id, series_date)
+);
+CREATE INDEX class_sessions_class_starts_idx ON app.class_sessions (class_id, starts_at);
+```
+
+A row is one of three things: a one-off session (`series_id` and `series_date` NULL), a per-date
+change to an occurrence of a series (moved, another room, a note, cancelled), or an occurrence that
+has attendance. An occurrence has no row until a write needs one (D-82), and an occurrence edited back
+to its series, with no attendance, keeps none. `series_date` stays the occurrence's original date when
+the session moves, so `(series_id, series_date)` names the occurrence whatever `starts_at` says (D-83);
+the unique key is the target of attendance's `INSERT … ON CONFLICT (series_id, series_date) DO NOTHING`
+(T-R8.6) and the index the series key's cascade reads. The composite key keeps an occurrence in its
+series' class; `MATCH SIMPLE` leaves a one-off, whose `series_id` is NULL, unchecked. A one-off is found
+by its uuid only while `series_id IS NULL`, so an occurrence row's uuid is never a session id.
+
+An edit of a series from a date on (T-R8.4) ends the old row the day before the change and inserts a
+new one, so a series row is never rewritten over dates that have happened; a series that has not begun
+is changed in place. Split and end judge a stored row by when it happens (`starts_at` in the series'
+zone), not by its `series_date`: the old series keeps a row that has attendance or was moved before the
+boundary, the new series starts after the latest such date, and the rows it does not keep are deleted
+and counted. Ending a series refuses a last date before yesterday or after its current end, removes the
+row only when the series has not begun, and refuses, with `SESSION_HAS_ATTENDANCE`, when a later
+occurrence has a mark, which would otherwise meet the marks' `RESTRICT` key as a 500.
+
+`00178_create_attendance_marks.sql`, a student's attendance at one session:
+
+```sql
+CREATE TABLE app.attendance_marks (
+  session_id uuid NOT NULL REFERENCES app.class_sessions(id) ON DELETE RESTRICT,
+  student_id uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  status     text NOT NULL,                  -- attendance_marks_status_check: present | late | absent
+  marked_by  uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  marked_at  timestamptz NOT NULL,
+  note       text,                           -- attendance_marks_note_check: 1 to 500, v2's per-mark note
+  PRIMARY KEY (session_id, student_id)
+);
+CREATE INDEX attendance_marks_student_idx ON app.attendance_marks (student_id);
+```
+
+Unmarked is the absence of a row, and unmarking deletes it; `excused` is not built (O-R8.1). A save is
+one statement, data-modifying CTEs feeding one `attendance.saved` audit row, written only when a status
+or a note changed; an unchanged mark keeps its `marked_by` and `marked_at`, and the diff says "note
+changed", never the note. The rate is one grouped query over the roster: `(present + late) ÷ (present +
+late + absent)` on the class's sessions with `cancelled_at IS NULL` in the window, as a whole percent
+rounded half up, `(200·attended + counted) div (2·counted)`, and null when nothing is counted. The
+student index serves the rate and the `RESTRICT` key on a user's delete.
+
+**Archived classes.** The timetable's loaders read the class's `archived_at` with every series and row:
+a session that starts at or after it does not exist for any read or write (404 on a write), whether
+computed or stored, and no rate counts a mark on one. Nothing is deleted, so the sessions before the
+archiving keep their attendance, and restoring the class brings the later ones back. An archived class's
+derived schedule is its label and its own room.
+
+**Deleting a class** cascades to its series and its sessions, and a mark restricts it (D-85): the
+delete reaches `attendance_marks_session_id_fkey` through the cascade and is refused, which
+`deleteClass` answers 409 with `referencedBy: attendance` (T-R2.13's map, `classes/repositories/delete.go`).
+A class with sessions but no attendance deletes, its sessions with it. On PostgreSQL 18 a `RESTRICT` key
+refuses as `23001 restrict_violation`, not `23503`; `db.ForeignKeyViolation` maps both. Plan 78's
+"fails with 23503" is read as this; `constraints_test.go` asserts 23001.
+**Deleting a user** is refused by `attendance_marks_student_id_fkey` and `attendance_marks_marked_by_fkey`
+as `attendance`, and by `terms_created_by_fkey`, `class_session_series_created_by_fkey` and
+`class_sessions_created_by_fkey` as `owned_content` (`identity/repositories/delete.go`).
+
+`00179_drop_messaging_ties_fill_triggers.sql` is the contract step D-78 promised and plan 78 left out
+(the hosting session's decision, 2026-11-23). It drops `00167`'s two deferred fill triggers,
+`class_members_fill_messaging_ties` and `classes_fill_messaging_ties`, and then their functions, under
+`lock_timeout = '5s'`, with no `IF EXISTS`. The binary that serves while it runs, v0.14.1, writes every
+tie itself in the transaction that enrols a student or changes a class's teacher (`shared/ties`:
+`Enrolled` from the join with a code, `addClassMember`, `createUser`, `createStudent` and the user
+import; `Reassigned` from the change of teacher and the transfer of ownership), and those are the only
+writes of `class_members` and `classes.teacher_id`, so no tie goes missing. A transaction still open
+when the file runs holds its lock on `class_members` or `classes`, so `DROP TRIGGER` waits for it and its
+deferred trigger fires at its commit as before. `app.messaging_ties` and its rows stay; F2
+([`77g-f2-messaging.md`](Plan-77g-F2-Messaging)) decides the table. The Down recreates both functions and both triggers as
+`00167` made them (`SECURITY INVOKER`, `search_path` pinned, `EXECUTE` revoked from `PUBLIC`,
+`DEFERRABLE INITIALLY DEFERRED`, the `teacher_id` guard) with the bodies `00169` gave them, so
+`00169`'s own Down still finds what it replaces. The dev seeds that add members (`01`, `03`, `08`,
+`09`) now write the tie with the membership, and `99-assert` refuses a member not tied to their class's
+teacher. `TestTheTieTriggerDropKeepsTheTiesAndRollsBack` walks the file up, down and up over a stored
+tie.
 
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 

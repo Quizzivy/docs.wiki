@@ -60,6 +60,10 @@ during the rolling deploy.
 | `NNNNN_create_class_session_series.sql` | T-R8.2 |
 | `NNNNN_create_class_sessions.sql` | T-R8.2 |
 | `NNNNN_create_attendance_marks.sql` | T-R8.2 |
+| `NNNNN_drop_messaging_ties_fill_triggers.sql` | T-R8.2b (As built) |
+
+As built, the files are `00175` to `00179`. The fifth creates no table: it is R7's contract step for
+`00167`'s fill triggers (D-78), which this table left out, and drops two triggers and their functions.
 
 **Order of work.**
 
@@ -808,6 +812,90 @@ one-class page at 960 no longer exists.
 
 ---
 
+## As built
+
+Recorded by T-R8.17 from the pull requests (Quizzivy/sdk#35; Quizzivy/api#80 to #88, with #90 open;
+Quizzivy/web#160 to #172, gaps.md in #164 and #169). The tasks above are
+the plan as approved; where the build differs, this section says how and why. The spec's "Changes
+pending (R8, v0.15.0)", data model §68 and [`40-open-items.md`](Plan-40-Open-Items)'s O-R8.1 to O-R8.11 describe the result.
+
+- **T-R8.2b, `00179`** (Quizzivy/api#81, the hosting session's decision of 2026-11-23). D-78 and
+  §63 promised that R8's contract step drops `00167`'s two deferred fill triggers for
+  `messaging_ties`, and T-R8.1 said nothing else was marked for contraction. The drop is a fifth
+  migration in its own PR: both triggers and both functions go, `app.messaging_ties` and its rows
+  stay (F2, [`77g-f2-messaging.md`](Plan-77g-F2-Messaging), decides the table), and the Down recreates them with `00169`'s
+  bodies. The dev seeds write each member's tie with the membership. D-78's text says so now.
+- **PostgreSQL 18 refuses through a `RESTRICT` key with `23001`**, not the `23503` T-R8.2 names;
+  `db.ForeignKeyViolation` maps both, and the constraint test asserts 23001 (api#80).
+- **The contract** (sdk#35, `@quizzivy/sdk` 0.14.2-dev.202611230156.g512db48), beyond the tasks'
+  shapes:
+  - `room` on every class surface (`Class`, `ClassListItem`, `AdminClassRow`, `MyClass`) is the
+    derived room: the class's own, else the one room every active series shares. `Class` and
+    `ClassListItem` also carry `ownRoom`, the stored room, which Edit class reads and saves.
+  - `ClassSession` embeds its `series`, which the Edit repeating session dialog prefills from.
+  - `getCalendar` returns `terms`, every term ending on or after `from`: the New session hint names
+    the term's end, and a teacher cannot read `/admin/settings/terms`. `to` is exclusive, and the
+    range is 1 to 42 days.
+  - `listAttendanceSessions` never splits sessions that start at one instant across pages, so a page
+    may hold more than `limit`; `nextBefore` is the last item's `startsAt`.
+  - An attendance `rate` is a whole percent, rounded half up, and null when nothing is counted.
+  - `endSessionSeries` answers `409 SESSION_HAS_ATTENDANCE` when a later occurrence has attendance,
+    where the marks' `RESTRICT` key would otherwise give a 500.
+  - The join preview's pin moved to five keys in api#80, when the contract made `schedule` and `room`
+    required, with both null; api#86 (T-R8.7) filled them and repeated the leak review.
+- **T-R8.4, ending and splitting a series** (api#83, after its review). A `lastDate` before
+  yesterday in the series' zone, or after the series' current last date, answers 400 naming
+  `lastDate`, so an end never rewrites the past and never lengthens a series. A series is removed only
+  when it has not begun and `lastDate` is before its first date. Split and end judge a stored row by
+  when it happens, not by its scheduled date: the old series keeps a row with attendance or moved
+  earlier, and the change starts after the latest such date. A split from a date on or before the
+  first date changes the series in place. A request that changes nothing writes nothing and no audit
+  row, and an occurrence edited back to its series keeps no row. `core/adapters/timetable.go` was not
+  needed for scope: the module's repository checks class scope in the statement that takes the class
+  row's lock.
+- **Archived classes** (api#85, decided in its review). A session of an archived class that starts at
+  or after the class's archiving does not exist for any read or write of the timetable: it is left
+  out of the calendar, the attendance list, its count, the register, the student's week and the
+  dashboard, and a write to it answers 404. The sessions before it keep their attendance and rates,
+  and restoring the class brings the later ones back, since nothing is deleted. Only
+  `createClassSession` answers `409 CLASS_ARCHIVED`, the one operation the contract declares it on.
+  An archived class's derived schedule is its label and its own room (api#86), and the student's week
+  leaves archived classes out whole (api#87).
+- **T-R8.6, the register** (api#85). The roster is the class's active members with a student-like role
+  (`app.student_like_roles`) plus anyone already marked on the session; a member promoted to teacher
+  leaves it. A save that changes nothing writes no audit row, and an unchanged mark keeps its
+  `marked_by` and `marked_at`. A note over 500 characters is the contract validator's 400, not a 422.
+  Attendance takes the class row's lock, then the series', before it materialises an occurrence.
+- **T-R8.7** (api#86). Two series at one weekday and time are one slot, with the longer length; the
+  14-slot cap keeps the first in weekday-then-time order; a series that starts later counts as active.
+  The preview reads the series only after the code has passed every check.
+- **T-R8.8** (api#87). Due items come from the student's open and upcoming assignments, so a missed,
+  closed one is not listed; "handed in" is a finished attempt; a flexible assignment's
+  `durationMinutes` is null.
+- **T-R8.9** (api#88). The weekly summary's line reads "{class}: attendance {rate}% across {n}
+  sessions" / "{class}: chuyên cần {rate}% qua {n} buổi", one per active class, in the email only;
+  the in-app item and the summary's "active" rule are unchanged (O-R8.8).
+- **The web** (web#163, #165 to #168; [`docs/design/gaps.md`](Design-Gaps) DG-92 and DG-93 list each deviation):
+  - The Calendar's week opens scrolled to 08:00, or to an earlier first session's hour, so a test
+    that opens at night never hides the week's sessions (web#172, T-R8.18). The E2E and the deck
+    check are web#170 and web#172.
+  - The Calendar's grid needs a window of 768px and a content area of 600px, so at 768 with the
+    sidebar open the week is the agenda and a session opens as a sheet; only today's header is
+    tinted, as the deck draws it.
+  - The Attendance page fills the product's frame, 1600px (DG-205), not v2's 1320; its Today card
+    lists the sessions that have started (O-R8.6).
+  - Edit class prefills Room from `ownRoom`, never the derived `room`, and shows a derived schedule
+    read-only with "Đổi trong Lịch", sending no label.
+  - The dashboard's Today session rows show the room only, where the deck reads "Room 2 · 90 min":
+    `DashboardTodaySession` has no duration. A started session (15 minutes' grace) links to its
+    register.
+  - This week is `/week` on the student host: DG-81's `/app/week` predates the two hosts (v0.13.5),
+    and the operation keeps `GET /app/week`. Every due item has the `file-text` icon, since
+    `WeekDueItem` carries no skill.
+  - The web pins the preview's five keys in `openapi-contract.test.ts` (web#166), beside the Go pin.
+- **Open:** Quizzivy/api#89, a deadlock (`40P01`) met once in identity's seat and teacher-limit test
+  on api#88's CI, whose diff cannot reach identity (O-R8.11).
+
 ## Release checklist
 
 - [ ] Every task is ticked on `work/redesign-r8`. `develop` is merged into it, and verification
@@ -831,8 +919,8 @@ one-class page at 960 no longer exists.
       - the join rate-limit tests pass unchanged; the only change to `join_preview_test.go` is
         T-R8.7's re-pin to five keys
       - E2E 9 walks `/app/week`
-- [ ] The four migrations are rehearsed on a copy of the production database, with timings in
-      the release PR.
+- [ ] The five migrations (`00175` to `00179`) are rehearsed on a copy of the production database,
+      with timings in the release PR.
 - [ ] The deploy window is outside exam windows.
 - [ ] Deploy and smoke:
       - Thuong's go, then `release/0.15.0` → `main`
