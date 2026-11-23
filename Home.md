@@ -118,6 +118,7 @@ To run the app, start with the README of `Quizzivy/api`, then that of
 - [77 R7: Collaboration (v0.14.0)](Plan-77-R7)
 - [77f F1: Assignment modes](Plan-77f-F1-Assignment-Modes)
 - [78 R8: Schedule (v0.15.0)](Plan-78-R8)
+- [77g F2: Messaging, any student and colleagues](Plan-77g-F2-Messaging)
 - [79 R9: Insights (v0.16.0)](Plan-79-R9)
 - [80 R10: Learn (v0.17.0)](Plan-80-R10)
 - [81 R11: Landing, leads, v1.0 (v1.0.0)](Plan-81-R11)
