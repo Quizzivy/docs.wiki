@@ -73,6 +73,7 @@
 - [66. The maintenance console's decision email (T-R7.23, O-R7.19, D-80)](Plan-20-Data-Model-Part-4#66-the-maintenance-consoles-decision-email-t-r723-o-r719-d-80)
 - [67. Assignment modes and time on the paper (T-F1.2, D-81)](Plan-20-Data-Model-Part-4#67-assignment-modes-and-time-on-the-paper-t-f12-d-81)
 - [68. Terms, weekly sessions and attendance (T-R8.2, T-R8.2b, DG-92, DG-93)](Plan-20-Data-Model-Part-4#68-terms-weekly-sessions-and-attendance-t-r82-t-r82b-dg-92-dg-93)
+- [69. Colleague threads (T-F2.2, D-86)](Plan-20-Data-Model-Part-4#69-colleague-threads-t-f22-d-86)
 
 
 ---

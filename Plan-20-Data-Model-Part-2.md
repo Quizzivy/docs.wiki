@@ -174,6 +174,7 @@ the file it adds.
 | `00177_create_class_sessions.sql` | `class_sessions`: one-offs, per-date changes, occurrences with attendance; composite series key `CASCADE`, `UNIQUE (series_id, series_date)` | T-R8.2, D-82, D-83, D-85, §68 |
 | `00178_create_attendance_marks.sql` | `attendance_marks`, present, late or absent; every key `RESTRICT` | T-R8.2, D-85, §68 |
 | `00179_drop_messaging_ties_fill_triggers.sql` | drops `00167`'s two fill triggers and their functions; `messaging_ties` and its rows stay; Down recreates them with `00169`'s bodies | T-R8.2b, D-78, §63, §68 |
+| `00180_colleague_conversations.sql` | `conversations` gains `kind = 'colleague'` (`conversations_kind_check` re-added `NOT VALID` then validated), `colleague_low_id` and `colleague_high_id` (`RESTRICT`), `conversations_colleague_shape` and `conversations_colleague_columns` (`NOT VALID` then validated), `conversations_colleague_key` and the two side indexes; `SELECT` on the pair to `quizzivy_maintenance`; Down refuses while a colleague conversation exists; `lock_timeout` 5 s | F2 (T-F2.2), D-86, §69 |
 
 Notes on migration mechanics (§13.7):
 

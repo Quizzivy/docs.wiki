@@ -18,7 +18,7 @@ Roles are data (`app.roles`), one per user (`users.role_id`). The four built-in 
 
 **Sharing between teachers** (D4, R7). Every piece of content has one owner, and an owner can share a test or a question set with other teachers, each recipient getting **Can use** (read it, preview it, assign it to their own classes, make a copy) or **Can edit** (also change the draft and publish). A recipient finds it under Shared with me. Grantees see what the owner sees, the draft and every version; the owner stays the author, and a co-editor's publish is recorded as theirs. A co-editor's edit never silently changes another test: an edit to a bank question its owner uses elsewhere becomes a copy for this test (§8). Stop sharing ends the grant and nothing else, so classes keep the assignments and results they made with it. Media is not shared on its own.
 
-**Messages** (D17, R7). Each class has one announcement channel, and a teacher and a student have a direct thread. A direct thread is private to its two participants, the Admin included; the centre sees counts, never contents.
+**Messages** (D17, R7, F2). Each class has one announcement channel, and a staff member and a student, or two staff members, have a direct thread. Any teacher or admin may write to any student, in a class or in none, and to any colleague; a student writes first only to their own teachers and replies in any thread a staff member started. A direct thread is private to its two participants, the Admin included; the centre sees counts, never contents.
 
 ### 1.2 Goals (v1)
 

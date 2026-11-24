@@ -90,6 +90,7 @@ alone, `conversations_direct_shape`), with `conversations_participants_differ`. 
 `conversations_student_idx` on `(…, last_message_at DESC) WHERE kind = 'direct'` serve each side's list.
 Every key is `RESTRICT`: a class whose channel has posts, or an account with a thread, is never hard-deleted,
 and the 409 names `referencedBy: messages`. The app role inserts, and updates `last_message_at` alone.
+Since `00180` (F2) a third kind, a thread between two staff members, has its own pair of columns (§69).
 
 `00165_create_messages.sql` adds `app.messages`: `conversation_id`, `sender_id`, a client-made `client_id`,
 `body` and `attachment_id` (unique: one file belongs to one message), every key `RESTRICT`.
@@ -124,11 +125,12 @@ step, T-R8.2b) dropped both triggers and both functions** (§68); the table and 
 
 `quizzivy_maintenance` holds `DELETE` on the five tables and `SELECT` only on the columns D16's anonymisation
 finds rows by (D-77): `message_attachments (id, uploaded_by)`, `conversations (id, kind, staff_id,
-student_id)`, `messages (id, conversation_id, attachment_id)`, `conversation_reads (conversation_id,
-user_id)`, `messaging_ties (staff_id, student_id)`. Anonymisation (T-R7.12) deletes the account's direct
-threads with their messages, pointers, files' rows and bell items, and its ties, in one transaction; class
-channel posts stay. The objects of deleted file rows go at the next housekeeping run. `00168` grants it
-`SELECT (owner_id)` on `question_sets`, which the owner check of anonymisation reads. `00169` replaces the two
+student_id)` (and `colleague_low_id, colleague_high_id` since `00180`, §69), `messages (id, conversation_id,
+attachment_id)`, `conversation_reads (conversation_id, user_id)`, `messaging_ties (staff_id, student_id)`.
+Anonymisation (T-R7.12) deletes the account's direct threads (and since F2 its colleague threads, T-F2.5, §69)
+with their messages, pointers, files' rows and bell items, and its ties, in one transaction; class channel
+posts stay. The objects of deleted file rows go at the next housekeeping run. `00168` grants it `SELECT
+(owner_id)` on `question_sets`, which the owner check of anonymisation reads. `00169` replaces the two
 fill-trigger functions so that they skip an anonymised account (`anonymous-{id}@anonymous.invalid`) and
 deletes anonymised accounts' ties; its Down restores `00167`'s bodies and does not bring the deleted ties
 back.
@@ -429,6 +431,88 @@ deferred trigger fires at its commit as before. `app.messaging_ties` and its row
 `09`) now write the tie with the membership, and `99-assert` refuses a member not tied to their class's
 teacher. `TestTheTieTriggerDropKeepsTheTiesAndRollsBack` walks the file up, down and up over a stored
 tie.
+
+## 69. Colleague threads (T-F2.2, D-86)
+
+`00180_colleague_conversations.sql` gives `app.conversations` (§63) a third kind, a direct thread
+between two staff members ([`docs/plan/77g-f2-messaging.md`](Plan-77g-F2-Messaging), spec §8 Messages):
+
+```sql
+ALTER TABLE app.conversations DROP CONSTRAINT conversations_kind_check;
+ALTER TABLE app.conversations
+  ADD CONSTRAINT conversations_kind_check CHECK (kind IN ('class', 'direct', 'colleague')) NOT VALID;
+ALTER TABLE app.conversations VALIDATE CONSTRAINT conversations_kind_check;
+
+ALTER TABLE app.conversations
+  ADD COLUMN colleague_low_id  uuid REFERENCES app.users(id) ON DELETE RESTRICT,
+  ADD COLUMN colleague_high_id uuid REFERENCES app.users(id) ON DELETE RESTRICT;
+
+-- both NOT VALID, then validated
+CONSTRAINT conversations_colleague_shape CHECK (
+  kind <> 'colleague' OR (class_id IS NULL AND staff_id IS NULL AND student_id IS NULL
+    AND colleague_low_id IS NOT NULL AND colleague_high_id IS NOT NULL
+    AND colleague_low_id < colleague_high_id))
+CONSTRAINT conversations_colleague_columns CHECK (
+  kind = 'colleague' OR (colleague_low_id IS NULL AND colleague_high_id IS NULL))
+
+CREATE UNIQUE INDEX conversations_colleague_key ON app.conversations (colleague_low_id, colleague_high_id)
+  WHERE kind = 'colleague';
+CREATE INDEX conversations_colleague_low_idx  ON app.conversations (colleague_low_id,  last_message_at DESC)
+  WHERE kind = 'colleague';
+CREATE INDEX conversations_colleague_high_idx ON app.conversations (colleague_high_id, last_message_at DESC)
+  WHERE kind = 'colleague';
+
+GRANT SELECT (colleague_low_id, colleague_high_id) ON app.conversations TO quizzivy_maintenance;
+```
+
+- **The pair.** A colleague thread names its two staff accounts and nothing else, the smaller uuid
+  in `colleague_low_id`. The order is what makes one thread per pair whoever writes first:
+  `conversations_colleague_key` is the target of the first post's `INSERT … ON CONFLICT DO
+  NOTHING` (T-F2.4), as `conversations_direct_key` is for a staff member's thread with a student,
+  and the order check also keeps the two apart, so no separate "differ" check is needed. A class
+  channel or a direct thread names no colleague (`conversations_colleague_columns`). The pair has
+  columns of its own because `staff_id` and `student_id` are read as "the staff side" and "the
+  student side" by the student's list, unread counts, notices, anonymisation and the export: two
+  staff members there would be wrong in each of them. A members table would allow groups, which F2
+  does not build (plan 77g, Q7).
+- **The checks** are added `NOT VALID` and validated in the same file, as `00174` does: every
+  existing row is a class or a direct thread with both columns NULL, so the validation finds
+  nothing. The kind check is dropped and re-added under the same name, also `NOT VALID` then
+  validated. `lock_timeout` is 5 s in the Up and the Down; the file is one transaction, so the
+  `ACCESS EXCLUSIVE` its `ALTER`s take is held to its commit, and the table holds one row per
+  thread, so that is brief. The three indexes are built in place, not `CONCURRENTLY`. The two keys
+  lock `app.users` while the file runs.
+- **The rolling deploy.** A v0.15.0 pod inserts a direct thread or a channel naming neither new
+  column, so both are NULL and every check passes; its `ON CONFLICT` targets infer `00164`'s
+  partial indexes as before (`TestAThreadWrittenTheV0150WayStillLands`). Its thread lists, threads
+  and unread counts filter on `kind`, so a colleague row, which only the F2 binary writes, does not
+  reach them, and its email check finds no reader for one. Two v0.15.0 reads take any kind, and the
+  F2 binary answers both: the data export writes a colleague row as kind `colleague` with its pair
+  in `colleague_a_id` and `colleague_b_id`, two columns appended after `last_message_at` so R7's
+  columns keep their positions (T-F2.5; an export a v0.15.0 pod runs while one exists lists it with
+  no participants), and the attachment download decides by the thread's kind, where a colleague
+  thread's file had reached the channel check and answered 500 (T-F2.4).
+- **The keys** are `RESTRICT`, as `staff_id` and `student_id` are. `deleteUser` answers 409
+  `referencedBy: messages` for `conversations_colleague_low_id_fkey` and
+  `conversations_colleague_high_id_fkey` (T-R2.13's map in `identity/repositories/delete.go`;
+  `TestARefusedDeletionNamesTheColleagueThreadAUserHolds`). D16's anonymisation removes a disabled
+  account's colleague threads, matching either column, with their messages, reads, attachment rows
+  and both members' `msg:{conversation}` bell items, in the transaction that removes its direct
+  threads; the objects go at the next housekeeping run (T-F2.5). A teacher who owns content is
+  still skipped.
+- **The grants.** `quizzivy_app` reads and inserts the pair through its table-wide grants and still
+  updates `last_message_at` alone (§63), so a pair is never rewritten. `quizzivy_maintenance` reads
+  the pair, for anonymisation, beside `id, kind, staff_id, student_id`; it writes neither column.
+  `privileges_test.go` pins both (`TestTheColleagueColumnsHoldWhatT_F2_2Grants`).
+- **The Down** refuses while a colleague conversation exists (D-86); otherwise it revokes the
+  grant, drops the three indexes, the two checks and the two columns, and restores the two-kind
+  check. goose up, down and up runs in CI, and
+  `TestTheColleagueConversationsFileAppliesOverThreadsAndRollsBack` pins the refusal and that the
+  schema after the Down is exactly `00179`'s. The `REVOKE` cannot be bitten, since dropping the
+  columns drops their grants; it mirrors the Up, as `00174`'s does.
+- **The ties** (`app.messaging_ties`, §63) are unchanged: R8's `00179` dropped `00167`'s fill
+  triggers, so `shared/ties` alone writes a tie (`TestTheModuleAloneTiesAnEnrolledStudent`), and
+  F2's staff rule stops reading them (T-F2.3) while "Former student" and "Former teacher" still do.
 
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 
