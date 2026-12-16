@@ -717,6 +717,12 @@ O-R4.17), while Students and Classes keep their `scope.all` lists now that the c
 Classes exist ([`70-redesign-overview.md`](Plan-70-Redesign-Overview) §4.1). Narrowing them to the Admin's own rows is Thuong's
 call.
 
+**Decided (Thuong, 2026-12-16): "Own data only".** He saw another teacher's class in his Grading,
+Gradebook and Reports while his Assignments list held none of its work. Every list and aggregate of
+the teacher workspace now holds the classes the caller teaches, the Admin included; one class,
+assignment or attempt named by id keeps `scope.all`, and the centre-wide lists stay in the Admin
+console (Quizzivy/api#127).
+
 ---
 
 ### O-R5.6 — Self-join by an Admin who takes tests · any release

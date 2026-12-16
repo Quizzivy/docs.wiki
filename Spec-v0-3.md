@@ -26,6 +26,10 @@
 **Version:** 0.124 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
+**Changes pending (v0.16.x)**
+
+- Quizzivy/api#127 §5.4 §15 In the teacher workspace an Admin's lists and aggregates hold only the classes the Admin teaches, like every teacher's: the classes, students, attempts, the grading queue, the gradebook's tabs, Reports and the export across classes, the calendar, Attendance, the class channels and "Students in my classes". One class, assignment or attempt named by id still opens under `scope.all`, and the centre-wide lists stay in the Admin console (O-R5.5, decided by Thuong on 2026-12-16).
+
 **Changes since v0.123**
 
 R9, insights ([`docs/plan/79-r9.md`](Plan-79-R9)): an assignment's gradebook category and weight, the teacher's Gradebook with its CSV and Excel export, Reports, and the student's Grades. T-R9.12 records the release's tasks below; the release PR numbers the version (§18).
