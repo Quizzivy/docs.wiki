@@ -23,10 +23,10 @@
 
 ## About this document
 
-**Version:** 0.123 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Version:** 0.124 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
-**Changes pending (R9, v0.16.0)**
+**Changes since v0.123**
 
 R9, insights ([`docs/plan/79-r9.md`](Plan-79-R9)): an assignment's gradebook category and weight, the teacher's Gradebook with its CSV and Excel export, Reports, and the student's Grades. T-R9.12 records the release's tasks below; the release PR numbers the version (§18).
 
