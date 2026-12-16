@@ -239,8 +239,11 @@ web/               quizzivy-web
                    features/messages the teacher's and the student's Messages (R7),
                    features/calendar the teacher's Calendar, New session and the
                    session popover (pages/teacher/) and the student's This week at
-                   /week (pages/student/, R8), and features/attendance the Attendance
-                   page and a class's register (R8); lib/i18n/schedule.ts is the one
+                   /week (pages/student/, R8), features/attendance the Attendance
+                   page and a class's register (R8), features/gradebook the teacher's
+                   Gradebook, its export dialog and term menu (pages/teacher/) and the
+                   student's Grades at /grades (pages/student/, R9), and features/reports
+                   the teacher's Reports (R9); lib/i18n/schedule.ts is the one
                    formatter of slots, schedule lines, weeks, days and times for every
                    schedule surface
   tests/           units/ integration/ e2e/ support/ -- see web/tests/README.md
@@ -273,7 +276,11 @@ server/            Go module `quizzivy`: a modular monolith
                      threads, attachments, read pointers) are R7's;
                      timetable (weekly series, one-off sessions and per-date changes,
                      the calendar, attendance and its rates, the student's week) is R8's,
-                     and serves classes the derived schedule and dashboard today's sessions
+                     and serves classes the derived schedule and dashboard today's sessions;
+                     gradebook (the gradebook, its CSV and Excel export, Reports and a
+                     student's Grades: read models over the results, attendance and
+                     activity other modules write, never written through; one counted-attempt
+                     rule for all of them) is R9's
   tests/             end-to-end tests (build tag e2e)
   gen/openapi/       generated, committed, never hand-edited (gen/contract/ too)
 migrations/        goose, forward-only, 00001…
@@ -527,6 +534,20 @@ Seven local-dev facts worth not rediscovering:
   outbox as the API does. Without `IMPORT_PROCESSING_ENABLED` user imports and
   the data export answer `501`; `make dev` sets it, and starts the worker, when
   `IMPORT_S3_BUCKET` is set.
+
+**Volume and the perf job** (R9, T-R9.10, T-R9.11). `make seed-volume` loads
+`seed/volume/volume.sql`, a centre after about three years (400 students, 900
+assignments, 24,000 attempts and about a million attempt events), into a
+freshly migrated local database of its own that holds nothing else
+([`seed/README.md`](Code-Seed), "The volume seed"). `make seed` never loads it. The target
+refuses a `MIGRATE_DSN` whose host is not `localhost`, `127.0.0.1`, `::1` or a
+CI service (`postgres`, `db`), and any host when `QUIZZIVY_MANAGED=1`. The
+nightly perf job, `.github/workflows/perf.yml` in `Quizzivy/api` (also run on
+demand), sets up Postgres 18 as the `ci.yml` server job does, provisions and
+migrates the database, loads the volume seed, and runs
+`go test -tags perf ./tests/...` in `server/` against it, measuring the p95
+budgets of [`docs/plan/50-nfr-registry.md`](Plan-50-NFR-Registry) (NFR-E04). It never touches
+production.
 
 Three database roles: `quizzivy_migrate` owns the schema and runs goose;
 `quizzivy_app` is what the API connects as and owns nothing;

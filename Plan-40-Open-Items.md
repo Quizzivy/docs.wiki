@@ -15,7 +15,7 @@ Phase R (the redesign) records its eighteen decisions in
 [`70-redesign-overview.md`](Plan-70-Redesign-Overview) §1 and its design questions in [`docs/design/gaps.md`](Design-Gaps);
 questions that come up during a release go into that release's plan file under
 "Open items" and move here at the release's docs task (R4's are O-R4.1 to O-R4.23, R5's
-O-R5.1 to O-R5.13, R6's O-R6.1 to O-R6.10, R7's O-R7.1 to O-R7.20, R8's O-R8.1 to O-R8.11, F2's O-F2.1 to O-F2.3, below).
+O-R5.1 to O-R5.13, R6's O-R6.1 to O-R6.10, R7's O-R7.1 to O-R7.20, R8's O-R8.1 to O-R8.11, F2's O-F2.1 to O-F2.3, R9's O-R9.1 to O-R9.4, below).
 
 ---
 
@@ -1115,6 +1115,33 @@ tin." / "No colleagues to message yet." (`messages.picker.noStudents`,
 **Default (built):** Details lists "Tệp đã chia sẻ" from the messages the thread has loaded, so a
 long thread's oldest files appear only after "Xem tin nhắn cũ hơn" (web#179). **Next step, if
 asked:** a contract operation listing a thread's files.
+
+## Phase R — R9's open items (v0.16.0)
+
+R9's questions, [`79-r9.md`](Plan-79-R9)'s "Open items", moved here by T-R9.12. The owner kept every default on
+2026-12-16 ("duyệt", in the hosting session; recorded on Quizzivy/web#81 and in
+[`docs/design/gaps.md`](Design-Gaps) by Quizzivy/web#184), so each is decided and built as its default. The design
+departures behind them are DG-70, DG-83, DG-93 and DG-97 in [`docs/design/gaps.md`](Design-Gaps).
+
+### O-R9.1 — A missing cell once the window has closed · decided 2026-12-16, built
+**Decided: the default.** The deck leaves missing and pending cells out of the Final, which is the
+weighted mean of the graded cells renormalised over their weights, and R9 builds that (spec §8). A
+teacher may expect a skipped test to pull the grade down; the Reports watch list ("Bỏ lỡ {n} bài
+giao", two or more in the range) is where a skipped test surfaces instead.
+
+### O-R9.2 — Course test lessons in Insights · decided 2026-12-16
+**Decided: the default.** R10 delivers course tests as assignments and keeps them out of the
+gradebook and Reports ([`80-r10.md`](Plan-80-R10)) until a teacher asks.
+
+### O-R9.3 — "Grammar & vocab" as one tile · decided 2026-12-16, built (DG-97)
+**Decided: separately everywhere.** The deck's student Grades draws one combined "Grammar & vocab"
+tile, while Reports shows the skills apart. R9 shows each skill on its own on both: Grades has the
+average, then a tile per skill with a shown score. The question for the design team is DG-97.
+
+### O-R9.4 — The palette omits Reports · decided 2026-12-16, built (DG-97, DG-36)
+**Decided: follow the deck.** The deck's command palette lists Gradebook but not Reports,
+Attendance or Shared with me, and the product's palette does the same (`paletteResults.ts`). The
+question goes to the design team with DG-36, through DG-97.
 
 ---
 

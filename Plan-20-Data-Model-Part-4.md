@@ -514,6 +514,56 @@ GRANT SELECT (colleague_low_id, colleague_high_id) ON app.conversations TO quizz
   triggers, so `shared/ties` alone writes a tie (`TestTheModuleAloneTiesAnEnrolledStudent`), and
   F2's staff rule stops reading them (T-F2.3) while "Former student" and "Former teacher" still do.
 
+## 70. Gradebook category and weight (T-R9.1, D-87)
+
+`00181_add_assignments_gradebook_fields.sql` adds how an assignment counts in R9's gradebook
+([`docs/plan/79-r9.md`](Plan-79-R9), spec §7, §8 and §13.3, DG-93):
+
+```sql
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE app.assignments
+  ADD COLUMN gradebook_category text NOT NULL DEFAULT 'test',
+  ADD COLUMN gradebook_weight smallint NOT NULL DEFAULT 10;
+ALTER TABLE app.assignments
+  ADD CONSTRAINT assignments_gradebook_category_check
+    CHECK (gradebook_category IN ('test', 'homework')) NOT VALID,
+  ADD CONSTRAINT assignments_gradebook_weight_check
+    CHECK (gradebook_weight BETWEEN 0 AND 100) NOT VALID;
+ALTER TABLE app.assignments VALIDATE CONSTRAINT assignments_gradebook_category_check;
+ALTER TABLE app.assignments VALIDATE CONSTRAINT assignments_gradebook_weight_check;
+```
+
+- **The weight is the source of truth** (D-87). The gradebook's header ("tests 60%, homework 40%")
+  is each category's share of the term's total weight, computed on read from the columns it shows.
+  A weight of 0 keeps the column in the gradebook and out of the Final.
+- **Constant defaults, no fill trigger.** PostgreSQL 18 stores a constant default as metadata, so
+  no row is rewritten and every assignment made before R9 reads "test, weight 10": equal weights,
+  so the Final starts as the plain average of the graded cells. The v0.15.x binary's insert names
+  neither column and writes the defaults during the rolling deploy. The API's update writes
+  `coalesce` of the request's value and the stored one, so a client that names no `gradebook` (a
+  v0.15.x tab) keeps the stored values, and duplicating an assignment copies both.
+- **The checks** are added `NOT VALID` and validated in the same file, as `00174` does: every row
+  holds the defaults, so the validation finds nothing. `lock_timeout` is 5 s in the Up and the
+  Down, so a lock the file cannot get fails it at once rather than queueing writers behind the
+  `ACCESS EXCLUSIVE` its `ALTER`s take. The file adds no index.
+- **R5's data export** lists both columns in `assignments.csv`, in its explicit column list, with
+  their descriptions in `README.txt`.
+- **The Down** drops both columns and refuses nothing: the v0.15.x binary never reads them, and a
+  weight lost is a teacher's setting, not a student's result.
+
+**R9's reads add no table.** The `gradebook` module (the gradebook, its export, Reports and the
+student's Grades) reads the attempts and their answers, the assignments with their classes and
+per-student overrides, classes, members and users, the frozen version questions, `terms`,
+`class_sessions` and `attendance_marks` (§68), and `user_activity_days` (§50), and writes
+nothing. Its one
+counted-attempt rule is SQL: per student and assignment, the attempt with the highest
+`score_earned / score_total` among those with `graded_at` set and status not `voided`; it never
+orders by `attempt_answers.final_score`, a virtual column (§10). No index was added for these
+reads when the release's read models merged. T-R9.11 measures them on the volume seed
+(`seed/volume/volume.sql`); any index it finds needed goes in its own `-- +goose NO TRANSACTION`
+file with `CREATE INDEX CONCURRENTLY`, recorded here and in the table above.
+
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 
 

@@ -177,9 +177,11 @@ GET    /teacher/assignments?status=&classId=&classId=&q=&page=&limit= | POST | G
                                         PATCH 409 ASSIGNMENT_CLOSED when the assignment is closed and
                                         the window would open it again (use /reopen);
                                         PATCH 400 VALIDATION_FAILED naming closeNow when closeNow is
-                                        sent with opensAt still ahead (a POST ignores closeNow)
+                                        sent with opensAt still ahead (a POST ignores closeNow);
+                                        gradebook {category test|homework, weight 0-100} (R9): omitted,
+                                        test, 10 on a POST and the stored values on a PATCH; never locked
 POST   /teacher/assignments/:id/extend  {minutes,notify?} → Assignment; 409 ASSIGNMENT_CLOSED when closed
-POST   /teacher/assignments/:id/duplicate {classIds} → 201 Assignment, a draft; 409 TEST_NOT_PUBLISHED
+POST   /teacher/assignments/:id/duplicate {classIds} → 201 Assignment, a draft (gradebook copied); 409 TEST_NOT_PUBLISHED
 GET    /teacher/assignments/:id/item-analysis → {handedIn, items:[{questionId,number,type,promptExcerpt,
                                           answered,correctRate|null}]}, hardest first
 GET    /teacher/assignments/results.csv?ids=  → text/csv, BOM; 404 for any id not reached; 422 over 20000 rows
@@ -296,6 +298,48 @@ PUT    /teacher/sessions/:sessionId/attendance {marks [{studentId, status|null, 
                                           before the start, 409 SESSION_CANCELLED, 422 VALIDATION_FAILED naming
                                           the students off the roster or with a note and no status; one
                                           attendance.saved audit row, none when nothing changed
+
+# teacher: gradebook and reports (R9; read models over the results, never written through; nothing
+# polls; a classId outside the caller's class scope answers 404, as an unknown one does)
+GET    /teacher/gradebook?classId=&termId=&allTerms=&page=&limit= → Gradebook {classes, class {id, name,
+                                          archived}|null, term {id, name, startsOn, endsOn}|null, terms [{id,
+                                          name}], categoryShares {test, homework}, columns [{assignmentId, title,
+                                          category, weight, closesAt}], items [{student, cells, final}], page,
+                                          pageSize, total}; teaching.grading. classes are the caller's classes
+                                          by name, archived left out, and an archived classId still answers;
+                                          without classId the first of them, class null when there is none.
+                                          Without termId the term holding today in the caller's zone, else the
+                                          latest past one, else every assignment (term null); allTerms=true
+                                          ignores termId and makes every published assignment of the class a
+                                          column, the Final renormalised over all of them; an unknown termId
+                                          404. Columns are the published assignments targeting the class whose
+                                          closesAt falls in the term, by closesAt; items the class's current,
+                                          enabled members by name, limit 25 (at most 100); a cell is {assignmentId,
+                                          state graded|pending|missing, percent, score, max, attemptId,
+                                          submittedAt, awaitingGrading}, numbers null unless graded; final and
+                                          categoryShares as §8, one decimal
+GET    /teacher/gradebook/export?format=csv|xlsx&scope=class|all&classId=&termId=&allTerms=&comments=
+                                        → the file, Content-Disposition attachment, Cache-Control no-store;
+                                          teaching.grading. csv and class: UTF-8 CSV with a BOM; csv and all: a
+                                          ZIP of one CSV per class; xlsx: one sheet per class, percentages as
+                                          numbers. Named gradebook-{class or all}-{term}.{csv|zip|xlsx} in
+                                          ASCII. scope=class takes classId or the first class, as the gradebook
+                                          does; the term is chosen as the gradebook chooses it. Formula-like text
+                                          escaped (§8); sheet names cut to 31 characters without []:*?/\;
+                                          422 EXPORT_TOO_LARGE past 40 classes, 200 columns or 20,000 cells in a
+                                          class, its message pointing to the per-class export; 10/min per user
+GET    /teacher/reports?classId=&range=4w|8w|12w|term → TeacherReport {range {from, to}, previous {from,
+                                          to}|null, kpis {averageScore {value, delta}, completionRate {value,
+                                          delta}, activeStudents {active, total, delta}, attendance {rate,
+                                          sessions, delta}|null}, weekly [{isoWeek, from, average|null}], skills
+                                          [{skill, percent, answers}], watchList [{student, class, reason
+                                          average_dropped|flagged_attempts|missed_assignments|never_signed_in,
+                                          value}] (at most 10)}; people.students.read; range 8w by default; one
+                                          class, or without classId every class in scope that is not archived;
+                                          days in the caller's zone; definitions and the watch list's order as
+                                          §8; value is the points dropped, the flagged attempts or the missed
+                                          assignments, 0 for never_signed_in; 422 NO_CURRENT_TERM for range=term
+                                          when no term holds today
 
 # teacher: question sets (content.questions.write; R7)
 GET    /teacher/question-sets           → {items}: the caller's own sets
@@ -568,6 +612,15 @@ GET    /app/week?start=YYYY-MM-DD       → {start, end, days [{date, items}] (7
                                           a member of now, not archived, and {kind: due, assignmentId, title,
                                           closesAt, state not_started|in_progress, durationMinutes|null} for
                                           the assignments that close for them in the week, not handed in
+GET    /app/grades?classId=&before=&limit= → StudentGrades {classes [{id, name}], average|null, skills [{skill,
+                                          percent}], items, nextBefore|null}; learning.take_tests (R9): the
+                                          caller's own results, one item per assignment handed in, newest
+                                          first, before an instant (exclusive), limit 20 (at most 50); classes
+                                          are the student's classes with results; an item is {assignmentId,
+                                          attemptId, title, class|null, submittedAt, display score|pending|
+                                          submitted} with score, max, percent and band present only with
+                                          display score (§9); average and skills over those items only; a
+                                          classId the student is not a member of 404
 GET    /app/assignments                 → {dueNow,upcoming,completed}; a card with a live attempt
                                           carries liveAnsweredCount
 GET    /app/assignments/:id

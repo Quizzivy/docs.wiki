@@ -26,6 +26,22 @@
 **Version:** 0.123 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
+**Changes pending (R9, v0.16.0)**
+
+R9, insights ([`docs/plan/79-r9.md`](Plan-79-R9)): an assignment's gradebook category and weight, the teacher's Gradebook with its CSV and Excel export, Reports, and the student's Grades. T-R9.12 records the release's tasks below; the release PR numbers the version (§18).
+
+- T-R9.1 §7 §15 An assignment has `gradebook: GradebookSettings {category: test | homework, weight: 0..100}`, always answered on `Assignment` and optional on `AssignmentInput`: a create without it counts as `test` with weight 10, and an update without it keeps the stored values, so a v0.15.x tab cannot reset a weight. It is editable at any time, while the assignment is open or has attempts too: it is not in the "Test & timing" lock (DG-65). Duplicate copies it, and the data export's `assignments.csv` gains `gradebook_category` and `gradebook_weight`. The weight is the source of truth; a category's share of a term is derived, never stored (Quizzivy/sdk#43, Quizzivy/api#113).
+- T-R9.1 §13.3 `00181` adds `assignments.gradebook_category` (`test` or `homework`, default `test`) and `assignments.gradebook_weight` (`smallint`, 0 to 100, default 10), each check added `NOT VALID` and validated in the same file ([`docs/plan/20-data-model.md`](Plan-20-Data-Model) §70, D-87). Every assignment made before R9 reads "test, weight 10", so the Final starts as a plain average.
+- T-R9.2 §15 `getGradebook` (`GET /teacher/gradebook`, `teaching.grading`): one class's gradebook for one term, a page of students at a time; its counted attempt, Final and term rules are §8's. Another teacher's `classId` answers 404 (Quizzivy/api#114).
+- T-R9.2 T-R9.3 T-R9.7 §8 §15 `allTerms=true` on `getGradebook` and `exportGradebook`, added after the plan: every published assignment that targets the class is a column whatever term holds its close, `termId` is ignored, `term` is null, and the Final is renormalised over all of them. The term menu's "Tất cả học kỳ" reads it (Quizzivy/sdk#45, Quizzivy/api#118).
+- T-R9.3 §15 `exportGradebook` (`GET /teacher/gradebook/export`, `teaching.grading`): one class as a CSV, every class as a ZIP of CSVs, or an Excel workbook with a sheet per class; formula-like text escaped in both formats; at most 40 classes, 200 columns and 20,000 cells a class, else `422 EXPORT_TOO_LARGE`; 10 files a minute per caller (Quizzivy/api#115).
+- T-R9.4 §15 `getReports` (`GET /teacher/reports`, `people.students.read`): four KPIs with their deltas, the weekly average, skills and the watch list over one class or every class, for 4, 8 or 12 weeks or the current term (`422 NO_CURRENT_TERM` without one); the definitions are §8's (Quizzivy/api#117).
+- T-R9.5 §9 §15 `getStudentGrades` (`GET /app/grades`, `learning.take_tests`): the student's own results, one item per assignment, newest first, paged by `before`; a score only where the review policy shows it now, and a class the student is not in answers 404 (Quizzivy/api#116).
+- T-R9.6 §8 The wizard's Schedule step gains the Gradebook group ("Tính là": Bài kiểm tra or Bài tập; "Trọng số": 0 to 100 in steps of 5), the aside a Gradebook line, and the assignment's Settings tab a Gradebook card, editable while the assignment is live (DG-93, Quizzivy/web#196).
+- T-R9.7 §8 The Gradebook (`/teacher/gradebook`) and its Export dialog; the sidebar's Insights group; the palette's Gradebook; Students' "View results" (DG-93, DG-83, Quizzivy/web#197).
+- T-R9.8 §8 Reports (`/teacher/reports`) with its class and range menus in the address (DG-70, DG-83, Quizzivy/web#195).
+- T-R9.9 §9 Grades (`/grades` on the student host) and its tab in the bar; Home's Recent results show the newest three (DG-81, DG-97, Quizzivy/web#194).
+
 **Changes since v0.122**
 
 F2, messaging to any student and between colleagues ([`docs/plan/77g-f2-messaging.md`](Plan-77g-F2-Messaging)), a release outside the train that the owner asked for: every staff member who opens the teacher workspace may write to any enabled student, a student still writes first only to their own teachers and replies in any thread a staff member started, and two staff members have a direct thread of their own. T-F2.10 records the release's tasks below; the release PR numbers the version (§18).

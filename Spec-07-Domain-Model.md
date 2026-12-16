@@ -132,6 +132,15 @@ interface IntegrityPolicy {
 // student's close, and no absence submits or locks the paper (§10.2).
 type AssignmentMode = 'strict' | 'flexible';
 
+// R9. How an assignment counts in the gradebook (§8). The weight is the source
+// of truth: a category's share of a term is derived from the weights of the
+// term's assignments, never stored. A weight of 0 keeps the column visible and
+// out of the Final. Every assignment made before R9 reads test, 10.
+interface GradebookSettings {
+  category: 'test' | 'homework';
+  weight: number;                       // whole number, 0 to 100
+}
+
 interface Assignment {
   id; testId; testVersionId; testVersion: number;
   targets: { classIds: string[]; studentIds: string[] };
@@ -147,6 +156,7 @@ interface Assignment {
   };
   integrity: IntegrityPolicy;
   studentNote: string | null;           // the teacher's note on the Test intro; plain text, trimmed, at most 500 characters (counted before trimming on a write); null clears
+  gradebook: GradebookSettings;         // R9; omitted on a write: test, 10 on a create, the stored values on an update; never locked
   status: 'scheduled' | 'open' | 'closed';
 }
 

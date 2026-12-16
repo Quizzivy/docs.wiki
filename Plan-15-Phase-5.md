@@ -9,8 +9,8 @@ attempts tables hold a few thousand rows across a handful of pages, and
 PostgreSQL will correctly prefer a sequential scan. The skill's indexing reference
 says the same — an index does not help when a query matches more than 10–20% of
 a table. Forcing index usage here would mean adding indexes that cost writes and
-return nothing. **Replaced by T-5.5:** a p95 latency budget measured against
-seeded volume. Lighthouse a11y ≥ 95 and the perf budgets stand as written.
+return nothing. **Replaced by T-5.5** (re-homed to R9 as T-R9.10 and T-R9.11): a
+p95 latency budget measured against seeded volume. Lighthouse a11y ≥ 95 and the perf budgets stand as written.
 
 T-5.1 is the one feature task, deferred out of Phase 3.
 
@@ -99,6 +99,14 @@ T-5.1 is the one feature task, deferred out of Phase 3.
 ---
 
 ### T-5.5 — Query review at seeded volume
+
+**Re-homed to R9** ([`79-r9.md`](Plan-79-R9)): the volume seed is T-R9.10 (`seed/volume/volume.sql`,
+`make seed-volume`, Quizzivy/api#121), and the query review with its p95 budgets is T-R9.11
+(`server/tests/perf_flow_test.go` under the `perf` build tag, run nightly by
+`.github/workflows/perf.yml`). R9 adds the heaviest reads in the product, so they are measured at
+volume before v1.0. The task below is kept as written, for the record; R9's tasks supersede its
+sizes, file names and list of budgets.
+
 **Depends on:** T-4.11
 **Touches:** `seed/`, `server/internal/`
 **Size:** M
