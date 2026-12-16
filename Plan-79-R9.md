@@ -346,8 +346,9 @@ browser check close the release.
 - [ ] Header: "Gradebook", and the sub-line "{term} · final grade weights tests {t}%, homework
       {h}%." The term name is a menu button (the Reports header's dropdown pattern) listing the
       terms and "All terms". It is listed for DG-93 sign-off. "Export" is a secondary button.
-- [ ] Class tabs as the deck's segmented control. Above five classes, or below 768, they become a
-      select.
+- [ ] ~~Class tabs as the deck's segmented control. Above five classes, or below 768, they become a
+      select.~~ Retired on 2026-12-16 for one class picker, shared with Reports
+      (Quizzivy/web#208, `R9 One Class Picker.dc.html`; the spec's Gradebook header).
 - [ ] Table (min-width 860, horizontal scroll):
       - a sticky Student column (28px avatar, name)
       - one column per assessment: the name, and the muted "{Test|Homework} · {w}%"
@@ -389,7 +390,8 @@ browser check close the release.
       Reports (`chart-column`), carrying `people.students.read`. The palette does not gain it, as
       in the deck (O-R9.4).
 - [ ] Header: "Reports", with the sub-line "{class or All classes} · last {range}" (or
-      "{class} · {term}"). The class menu lists All classes plus the caller's classes. The range
+      "{class} · {term}"). The class menu lists All classes plus the caller's classes (since
+      Quizzivy/web#208, the Gradebook's class picker, below the title). The range
       menu offers 4 weeks, 8 weeks, 12 weeks and This term, with This term disabled and explained
       when there is no current term. Both write the URL, and the URL drives the query (DG-70).
 - [ ] Four KPIs, `auto-fit minmax(210px,1fr)`: value, and delta with `trending-up` in success-ink
