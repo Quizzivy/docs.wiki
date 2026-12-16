@@ -570,24 +570,30 @@ browser check close the release.
 
 ## Open items
 
+**Decided 2026-12-16.** The owner kept every default below and approved the three R9 proposal
+pages as drawn, with every default of their questions ("duyệt", in the hosting session;
+recorded on Quizzivy/web#81 and in [`docs/design/gaps.md`](Design-Gaps) by Quizzivy/web#184). R9 builds each
+default; T-R9.12 still moves O-R9.1 to O-R9.4 into [`40-open-items.md`](Plan-40-Open-Items) as decided.
+
 - **O-R9.1 — Does a missing cell count as zero once the window has closed?** The deck leaves
   missing and pending cells out of the Final, and R9 builds that. A teacher may expect a skipped
   test to pull the grade down. Default: the deck's rule; the watch list surfaces missed
-  assignments.
+  assignments. **Decided: the default.**
 - **O-R9.2 — Course test lessons in Insights.** R10 delivers course tests as assignments and keeps
-  them out of the gradebook and Reports ([`80-r10.md`](Plan-80-R10)). Default: out, until a teacher asks.
+  them out of the gradebook and Reports ([`80-r10.md`](Plan-80-R10)). Default: out, until a teacher asks. **Decided: the default.**
 - **O-R9.3 — "Grammar & vocab" as one tile.** The deck's student Grades draws a combined tile,
   while Reports shows the skills separately. R9 shows skills separately everywhere. This is
-  proposed as a new DG entry, which T-R9.12 adds to [`docs/design/gaps.md`](Design-Gaps).
+  proposed as a new DG entry, which T-R9.12 adds to [`docs/design/gaps.md`](Design-Gaps). **Decided: separately
+  everywhere** (DG-97).
 - **O-R9.4 — The palette omits Reports.** The deck's palette lists Gradebook but not Reports,
   Attendance or Shared with me. R9 follows the deck; the question goes to the design team with
-  DG-36, through the [`gaps.md`](Design-Gaps) entry T-R9.12 adds.
+  DG-36, through the [`gaps.md`](Design-Gaps) entry T-R9.12 adds. **Decided: follow the deck.**
 - **DG-93.** The Schedule step's Gradebook row, the Settings card and the gradebook's term menu
-  are extrapolated from deck parts and need the design team's sign-off.
+  are extrapolated from deck parts; the owner approved them as drawn on 2026-12-16.
 - **DG-70.** Reports keeps the deck's 4/8/12 weeks and This term, not the interim's
-  "7 days, 30 days". The design team is asked to confirm.
+  "7 days, 30 days". Approved as drawn on 2026-12-16.
 - **DG-83.** The empty, loading and error states of Gradebook, Reports and Grades ship from deck
-  primitives and are listed for sign-off.
+  primitives; the owner approved them as drawn on 2026-12-16.
 
 
 ---
