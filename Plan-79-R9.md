@@ -491,7 +491,7 @@ browser check close the release.
       runner's PATH, so never `make migrate`), then
       `psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f seed/volume/volume.sql`, then
       `go test -tags perf ./tests/...` in `server/`. It never touches production.
-- [ ] NFR-E04 is updated with the new budgets and flips to ✅ when the job is green.
+- [x] NFR-E04 is updated with the new budgets and flips to ✅ when the job is green (green on `main` since v0.16.3, 2026-12-17).
 
 ---
 
