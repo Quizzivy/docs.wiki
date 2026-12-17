@@ -23,10 +23,10 @@
 
 ## About this document
 
-**Version:** 0.126 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Version:** 0.127 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
-**Changes pending (v0.16.x)**
+**Changes since v0.126**
 
 - Quizzivy/web#199 §8 The Gradebook's export toast names the file the browser saved, under the server's name (for example "Đã xuất gradebook-ielts-6-5-evening-term-3.csv"), and "gradebook.csv", ".xlsx" or ".zip" only when the server gives none (decided by Thuong on 2026-12-17).
 
