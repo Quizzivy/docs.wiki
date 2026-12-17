@@ -26,6 +26,10 @@
 **Version:** 0.126 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
+**Changes pending (v0.16.x)**
+
+- Quizzivy/web#199 §8 The Gradebook's export toast names the file the browser saved, under the server's name (for example "Đã xuất gradebook-ielts-6-5-evening-term-3.csv"), and "gradebook.csv", ".xlsx" or ".zip" only when the server gives none (decided by Thuong on 2026-12-17).
+
 **Changes since v0.125**
 
 - Quizzivy/web#208 §8 The Gradebook and Reports pick a class the same way, whatever the number of classes: one class is its name with the graduation cap and nothing to press; two or more are one button with the cap and the whole name, whose list searches from eight classes; and an archived class opened by its address is named, marked "Đã lưu trữ" and listed last. The Gradebook's tabs and the select from the sixth class are retired, and Reports' class menu moves below the title (`R9 One Class Picker.dc.html`, approved by Thuong on 2026-12-16).

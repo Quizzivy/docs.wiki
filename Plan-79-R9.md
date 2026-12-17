@@ -365,8 +365,8 @@ browser check close the release.
       Saving refetches.
 - [ ] The Export dialog: Format CSV | Excel; Classes "This class" | "All classes"; "Include
       teacher comments" (off). It downloads through the API client with the bearer token, never a
-      URL with a token. A 422 shows its message, and the toast reads "Exported gradebook.csv"
-      (or `.xlsx`).
+      URL with a token. A 422 shows its message, and the toast names the file saved, under the
+      server's name (Quizzivy/web#199, decided 2026-12-17).
 - [ ] Students (R4 T-R4.40): the "View results" row item opens
       `/teacher/gradebook?class={first class}&student={id}`, which scrolls to and highlights that
       row. The item is hidden for a student without a class.
