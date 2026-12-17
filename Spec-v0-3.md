@@ -23,10 +23,10 @@
 
 ## About this document
 
-**Version:** 0.127 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Version:** 0.128 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
-**Changes pending (DG-234, v0.16.5)**
+**Changes since v0.127**
 
 Attachment previews (Quizzivy/web#222, the approved proposal `Message Attachment Preview.dc.html`, decided by Thuong on 2026-12-17 with every default).
 
