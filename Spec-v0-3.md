@@ -26,6 +26,14 @@
 **Version:** 0.127 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
+**Changes pending (DG-234, v0.16.5)**
+
+Attachment previews (Quizzivy/web#222, the approved proposal `Message Attachment Preview.dc.html`, decided by Thuong on 2026-12-17 with every default).
+
+- Quizzivy/web#222 §15 `MessageAttachment.preview` is `{width, height}` (each 1 to 640) or null, always present: the size of a JPEG the server made from a PNG or JPEG, never cropped, at most 640 pixels on its long side, upright and laid on white. `getStaffMessageAttachmentUrl` and `getStudentMessageAttachmentUrl` take `variant=original|preview` (default `original`): `preview` signs that JPEG as `{name}-preview.jpg`, for the same readers, and answers 404 when the file has none; an unknown variant answers 400 (Quizzivy/sdk#51, Quizzivy/api#144).
+- Quizzivy/web#222 §13.3 §13.5 `00182` adds `message_attachments.preview_key`, `preview_width`, `preview_height` and `preview_tried`, a check that keeps the three preview columns together and within 640, and grants the app role `UPDATE` on those four columns alone ([`docs/plan/20-data-model.md`](Plan-20-Data-Model) §71, D-88). A picture over the server's decode budget is accepted with no preview; the daily housekeeping's `message_attachment_previews` step tries, once each, the pictures sent before previews existed.
+- Quizzivy/web#222 §8 §9 A thread shows a message's file by its kind, for staff and students alike: a picture as its preview in the bubble, at most 280 × 320 (232 × 280 on a phone), its box reserved before it loads; a PDF as its first page above its name; an audio file as an inline player; any other file, and a picture with no preview, as the chip. A picture opens the viewer, near-black in both themes, which zooms, pans, steps through the thread's pictures and offers Download; a PDF opens the in-app PDF viewer. pdf.js is loaded only when a PDF is shown (DG-234).
+
 **Changes since v0.126**
 
 - Quizzivy/web#199 §8 The Gradebook's export toast names the file the browser saved, under the server's name (for example "Đã xuất gradebook-ielts-6-5-evening-term-3.csv"), and "gradebook.csv", ".xlsx" or ".zip" only when the server gives none (decided by Thuong on 2026-12-17).

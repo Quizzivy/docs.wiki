@@ -391,12 +391,16 @@ POST   /teacher/messages/classes/:classId {clientId, body?, attachmentId?} → 2
                                           shares one budget with the direct posts: 30/min and 500/day per user
 POST   /teacher/messages/students/:studentId/read | /classes/:classId/read {lastReadMessageId} → 204; the pointer
                                           only moves forward; 422 for a message of another thread
-POST   /teacher/messages/attachments    multipart file → 201 {id, filename, bytes, mimeType}, unsent until a post
-                                          names it; 415 MEDIA_TYPE_UNSUPPORTED | IMAGE_DIMENSIONS |
-                                          ATTACHMENT_HAS_MACROS; 413 over 20 MiB; 20/h per user
-GET    /teacher/messages/attachments/:id → {url, expiresAt}: a five-minute presigned GET, Cache-Control private,
-                                          no-store; the thread's participants (a channel's readers, a colleague
-                                          thread's two members), or the uploader while unsent, else 404
+POST   /teacher/messages/attachments    multipart file → 201 {id, filename, bytes, mimeType, preview}, unsent until a
+                                          post names it; a PNG or JPEG is decoded once for its preview
+                                          ({width, height}, at most 640, or null past the decode budget);
+                                          415 MEDIA_TYPE_UNSUPPORTED | IMAGE_DIMENSIONS | ATTACHMENT_HAS_MACROS;
+                                          413 over 20 MiB; 20/h per user
+GET    /teacher/messages/attachments/:id?variant=original|preview → {url, expiresAt}: a five-minute presigned GET,
+                                          Cache-Control private, no-store; the thread's participants (a channel's
+                                          readers, a colleague thread's two members), or the uploader while unsent,
+                                          else 404; variant=preview signs the preview JPEG as {name}-preview.jpg,
+                                          404 when there is none; 400 for another variant
 GET    /teacher/messages/colleagues?q=  → {threads} (F2): the caller's colleague threads, newest first; with q, up to
                                           20 colleagues with no thread (candidate true); 60/min per user
 GET    /teacher/messages/colleagues/:colleagueId?before=|after=&limit= → {colleague {id, name, avatarUrl, roleName,
@@ -657,7 +661,8 @@ POST   /app/messages/teachers/:teacherId {clientId, body} → 201 StudentMessage
 GET    /app/messages/classes/:classId?before=|after=&limit= → {readOnly: true, class, teacher, messages, nextBefore,
                                           latestId}; a POST to the path answers 405 with Allow: GET
 POST   /app/messages/teachers/:teacherId/read | /classes/:classId/read {lastReadMessageId} → 204
-GET    /app/messages/attachments/:id    → {url, expiresAt}, for a file in a thread the student reads
+GET    /app/messages/attachments/:id?variant=original|preview → {url, expiresAt}, for a file in a thread the
+                                          student reads; variant as for staff
 ```
 
 **Prefixes.** `/teacher/*` holds the teaching operations, `/admin/*` the platform's, `/app/*` the student's (the API keeps the prefix the web's addresses dropped, §5.8) and `/auth/*` the caller's own session and account; `/me/*` accepts only the `self` requirement. Every operation that requires a bearer token declares its permission as `x-permission` (§5). Under `/teacher/*` and `/app/*`, an id the caller does not reach answers exactly as a missing one does. The v0.7.0 paths under `/admin/*` that moved no longer answer (T-R5.36, T-R3.3): each gets the same `404` as any path the contract does not declare. `GET` and `POST /admin/classes` are the Admin's `listAllClasses` and `createClassForTeacher` (D-053), so a teacher's token gets `403` there.

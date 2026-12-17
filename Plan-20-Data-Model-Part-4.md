@@ -564,6 +564,56 @@ reads when the release's read models merged. T-R9.11 measures them on the volume
 (`seed/volume/volume.sql`); any index it finds needed goes in its own `-- +goose NO TRANSACTION`
 file with `CREATE INDEX CONCURRENTLY`, recorded here and in the table above.
 
+## 71. Previews of pictures sent in messages (DG-234, D-88)
+
+`00182_message_attachment_previews.sql` records the preview the server makes of a PNG or JPEG
+sent in a message (Quizzivy/web#222, spec §8, §13.3 and §15):
+
+```sql
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE app.message_attachments
+  ADD COLUMN preview_key text,
+  ADD COLUMN preview_width smallint,
+  ADD COLUMN preview_height smallint,
+  ADD COLUMN preview_tried boolean NOT NULL DEFAULT false;
+ALTER TABLE app.message_attachments
+  ADD CONSTRAINT message_attachments_preview_key_key UNIQUE (preview_key),
+  ADD CONSTRAINT message_attachments_preview_check CHECK (
+    (preview_key IS NULL) = (preview_width IS NULL)
+    AND (preview_key IS NULL) = (preview_height IS NULL)
+    AND (preview_key IS NULL OR preview_tried)
+    AND preview_width BETWEEN 1 AND 640
+    AND preview_height BETWEEN 1 AND 640) NOT VALID;
+ALTER TABLE app.message_attachments VALIDATE CONSTRAINT message_attachments_preview_check;
+
+GRANT UPDATE (preview_key, preview_width, preview_height, preview_tried) ON app.message_attachments TO quizzivy_app;
+```
+
+- **The preview** is a JPEG of the whole picture, never cropped, at most 640 pixels on its long
+  side and never enlarged, turned upright by its EXIF orientation, laid on white where it is
+  transparent and encoded afresh with nothing but its pixels (`imagesafe.Fit`, under the server's
+  one decode gate and its 48 MB decode budget). It is stored at `messages/{id}-preview.jpg`, beside
+  the file.
+- **`preview_tried`** is set once the server has tried. The upload tries since this file; the daily
+  housekeeping's `message_attachment_previews` step tries, a batch at a time, every PNG or JPEG
+  that is not tried yet, oldest first, which covers the pictures sent before v0.16.5 and those the
+  v0.16.4 binary inserts during the rolling deploy. A picture that does not decode within the
+  limits, or whose object is gone, is settled tried with no preview, and the thread shows it as
+  the chip. A store failure stops the step and leaves the picture for the next run. A file that is
+  not a picture is never tried.
+- **Written once.** The backfill's update names `NOT preview_tried`, so two runs never both write;
+  a preview whose row was removed meanwhile, or that lost the race, is deleted again. The app role
+  may still not rewrite a file (R7, `00163`): it is granted `UPDATE` on these four columns alone,
+  which `privileges_test.go` pins.
+- **Objects.** The unsent sweep removes a preview with its file; the sweep of objects no row names
+  keeps an object a row names as `storage_key` or as `preview_key`.
+- **No row is rewritten.** The NULL columns and the constant default are metadata on PostgreSQL 18;
+  the check is added `NOT VALID` and validated in the same file, where every row passes.
+- **The Down** revokes the grant and drops the constraints and columns; it refuses nothing, since
+  the v0.16.4 binary never reads them. The preview objects stay until the object sweep removes
+  them as named by no row.
+
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 
 

@@ -75,6 +75,7 @@
 - [68. Terms, weekly sessions and attendance (T-R8.2, T-R8.2b, DG-92, DG-93)](Plan-20-Data-Model-Part-4#68-terms-weekly-sessions-and-attendance-t-r82-t-r82b-dg-92-dg-93)
 - [69. Colleague threads (T-F2.2, D-86)](Plan-20-Data-Model-Part-4#69-colleague-threads-t-f22-d-86)
 - [70. Gradebook category and weight (T-R9.1, D-87)](Plan-20-Data-Model-Part-4#70-gradebook-category-and-weight-t-r91-d-87)
+- [71. Previews of pictures sent in messages (DG-234, D-88)](Plan-20-Data-Model-Part-4#71-previews-of-pictures-sent-in-messages-dg-234-d-88)
 
 
 ---

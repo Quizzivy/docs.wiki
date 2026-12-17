@@ -176,6 +176,7 @@ the file it adds.
 | `00179_drop_messaging_ties_fill_triggers.sql` | drops `00167`'s two fill triggers and their functions; `messaging_ties` and its rows stay; Down recreates them with `00169`'s bodies | T-R8.2b, D-78, §63, §68 |
 | `00180_colleague_conversations.sql` | `conversations` gains `kind = 'colleague'` (`conversations_kind_check` re-added `NOT VALID` then validated), `colleague_low_id` and `colleague_high_id` (`RESTRICT`), `conversations_colleague_shape` and `conversations_colleague_columns` (`NOT VALID` then validated), `conversations_colleague_key` and the two side indexes; `SELECT` on the pair to `quizzivy_maintenance`; Down refuses while a colleague conversation exists; `lock_timeout` 5 s | F2 (T-F2.2), D-86, §69 |
 | `00181_add_assignments_gradebook_fields.sql` | `assignments.gradebook_category text NOT NULL DEFAULT 'test'` and `gradebook_weight smallint NOT NULL DEFAULT 10`; `assignments_gradebook_category_check` and `assignments_gradebook_weight_check`, each `NOT VALID` then validated; Down drops both columns; `lock_timeout` 5 s | R9 (T-R9.1), D-87, §70 |
+| `00182_message_attachment_previews.sql` | `message_attachments.preview_key text` (unique), `preview_width smallint`, `preview_height smallint`, `preview_tried boolean NOT NULL DEFAULT false`; `message_attachments_preview_check` `NOT VALID` then validated; `UPDATE` on the four columns to `quizzivy_app`; Down revokes and drops them; `lock_timeout` 5 s | DG-234 (Quizzivy/web#222), D-88, §71 |
 
 Notes on migration mechanics (§13.7):
 
