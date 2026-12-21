@@ -204,6 +204,42 @@ An unanswered question scores 0. A word limit is advice, never truncation: the e
 
 **Invariant:** an attempt references `testVersionId`. Editing a published test creates a new version; in-flight attempts keep rendering the version they started with. In the student flow, test content is fetched **only** via `GET /app/attempts/:id`.
 
+**Learn (R10).** A word list and a course belong to one teacher, as a test does.
+
+```ts
+type PartOfSpeech = 'noun' | 'verb' | 'adjective' | 'adverb' | 'phrasal_verb';
+
+interface WordList {
+  id; name: string; level: QuestionLevel | null; description: string | null;
+  wordCount: number; access: ContentAccess; owner: PersonRef; sharedWith: number; createdAt; updatedAt;
+}
+
+interface Word {
+  id; term: string; partOfSpeech: PartOfSpeech | null; meaning: string | null; example: string | null;
+  audioAssetId: string | null; audio: MediaAsset | null;   // null: the browser's voice reads the word
+}
+
+type LessonKind = 'reading' | 'video' | 'listening' | 'flashcards' | 'test';
+
+interface CourseUnit {
+  id; title: string;
+  releaseRule: 'open' | 'after_previous' | 'on_date';
+  releaseOn: LocalDate | null;                             // set exactly when on_date
+  lessons: CourseLessonRow[];
+}
+
+interface CourseLesson {
+  id; kind: LessonKind; title: string; status: 'draft' | 'published';
+  missing: 'body' | 'media' | 'word_list' | 'test' | null; // what its kind still needs before it can be published
+  minutes: number | null; estimatedMinutes: number | null; // what the teacher set, and the estimate
+  body: SemanticContent | null;                            // the text of a reading, the notes of a video or a listening
+  media: MediaAsset | null; wordList: LessonWordList | null; test: LessonTest | null;
+  course: PersonRef; unit: PersonRef; access: ContentAccess; updatedAt;
+}
+```
+
+What a student reads is typed apart (`Flashcard`, `FlashcardsHome`, `StudentCourse`, `StudentLesson`), so a field added for teachers cannot reach a student.
+
 ---
 
 ### 7.1 Word milestone content contract (foundation)
@@ -499,6 +535,23 @@ the matching question where navigation is available. Review playback is unlimite
 and does not append attempt playback events or change recorded counts. Legacy
 flat results/reviews keep their existing payload and require no group reader.
 
+### 7.4 Reviewing words (R10)
+
+- **The schedule is an SM-2 variant, worked out by the server.** A new word, or one whose last grade was Again: Again comes back in 1 minute, Hard in 1 day, Good in 3, Easy in 7. After that, with interval I and ease E: Hard `max(1, round(I × 1.2))`, Good `max(3, round(I × E))`, Easy `max(7, round(I × E × 1.3))`, at most 365 days. E starts at 2.5, stays from 1.3 to 3.0 and moves by −0.20, −0.15, 0 and +0.15. A grade button shows the interval it will give.
+- **A word is known** when its interval is at least 7 days and its last grade was not Again. Every "known" and "mastered" figure uses this rule.
+- **How a word is going** has one of four names, over the students of the reader's classes that have the list, tested in this order: *not started*, nobody has graded it; *mastered*, 70 % or more know it; *hard*, at least three have graded it and half or more of their last grades are Again or Hard; *learning*, the rest.
+- **New words** come in list order, up to the class's daily number (5, 10, 15 or 20). A student of two classes with one list gets the larger number, not the sum. Words that are due have no limit, and a flashcards lesson offers its whole list.
+- **A day counts** once the student grades a word in it, in their own time zone. The days in a row end today or yesterday.
+
+### 7.5 Courses and lessons (R10)
+
+- **A unit is open** when its rule holds (open now; every published lesson of the unit before is done; its date has come), the course has started for the student's class and, at one unit a week, when its week has come. Inside an open unit a lesson opens once the one before it is done. Nothing is stored and no timer runs: the server works it out at each read, in the student's time zone.
+- **What has opened stays open.** A lesson published late locks nothing a student had reached, and a start day moved later closes no unit.
+- **The earliest class decides** for a student whose classes share a course. Archived classes are left out.
+- **Done** is pressed for a reading, a video and a listening lesson, reached for flashcards when every word of the list has been graded once, and read from the attempts for a test: handed in.
+- **A test lesson is an ordinary assignment**, one per teacher who gives the course, made from that teacher's defaults and open for 365 days at a time, extended while a class has the course. Its window does not hold the order: the lesson gate does. `startOrResumeAttempt` answers `409 LESSON_LOCKED` for a lesson that is not open, and never refuses to resume a live attempt. Such an assignment is in Grading and the Assignments list, and nowhere that describes a class's schedule or its grades.
+- **Who needs a look**: *not started*, no lesson done three days after the student could begin; *stuck*, the same lesson for three days or more; *behind the pace*, the class's pace is in a later unit than the student.
+- **A course points only at its owner's** word lists and tests. Deleting a list or a file that a lesson uses, or a course a class that is not archived has, is refused.
 
 ---
 

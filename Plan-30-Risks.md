@@ -513,6 +513,36 @@ append-only event access, so the weaker credential buys no extra authority.
 **Residual.** `sendBeacon` is best-effort by design and a killed process may
 still lose the last batch. §10.1 calls it best-effort; not worth more.
 
+## R-13 — The lesson gate locks a student out, or lets one in early
+
+**What goes wrong.** A course's test lesson is an ordinary assignment with a window that opens when
+the class gets the course ([`80-r10.md`](Plan-80-R10)), so only the lesson gate holds the order. If the gate is
+skipped, a student sits a test before the lessons that teach it. If it is too strict, it stops a
+student in the middle of a test whose clock is running.
+
+**Why it is plausible.** The gate reads state that other people change: a teacher moves a start
+date, publishes a lesson in a unit a student has passed, archives a class or points the lesson at
+another test. It also sits on the start path, beside the resume of a live attempt.
+
+**Blast radius.** High for a wrong refusal, because it would cost a student the work of R-01.
+Moderate for a wrong start: the attempt counts and cannot be taken back.
+
+**Cheapest mitigation.** One question asked in one place: `StartOrResume` asks the courses module
+through `ports.LessonGate`, only for an assignment with a `course_lesson_id`, and only once it
+knows that no attempt is live. Without a gate wired, the lesson is locked. What has opened stays
+open, from `course_lessons.published_at` and `course_classes.started_units`.
+`courses/application/tests/gate_test.go` covers it:
+
+- `TestALockedTestLessonStartsNoAttemptAndStopsNone`: a locked lesson starts nothing, and an attempt
+  already under way resumes after the start date moves and the lesson is locked again.
+- `TestALessonOpensWithTheStudentsClassThatStartsFirst`: the earliest of a student's classes opens
+  it, an archived class and a class they are not in do not, and the day is the student's own.
+- `TestANewTestKeepsTheLessonDoneForWhoHandedTheOldOneIn`: a lesson stays done when its test is
+  replaced.
+
+**Residual.** A teacher who also assigns the same test to a class outside the course bypasses the order,
+as they may: that is another assignment, with its own window.
+
 
 ---
 <sub>Generated from [`docs/plan/30-risks.md`](https://github.com/Quizzivy/docs/blob/develop/docs/plan/30-risks.md) in Quizzivy/docs. Edit that file in its repository; changes made on this page are overwritten.</sub>

@@ -15,7 +15,7 @@ Phase R (the redesign) records its eighteen decisions in
 [`70-redesign-overview.md`](Plan-70-Redesign-Overview) §1 and its design questions in [`docs/design/gaps.md`](Design-Gaps);
 questions that come up during a release go into that release's plan file under
 "Open items" and move here at the release's docs task (R4's are O-R4.1 to O-R4.23, R5's
-O-R5.1 to O-R5.13, R6's O-R6.1 to O-R6.10, R7's O-R7.1 to O-R7.20, R8's O-R8.1 to O-R8.11, F2's O-F2.1 to O-F2.3, R9's O-R9.1 to O-R9.4, below).
+O-R5.1 to O-R5.13, R6's O-R6.1 to O-R6.10, R7's O-R7.1 to O-R7.20, R8's O-R8.1 to O-R8.11, F2's O-F2.1 to O-F2.3, R9's O-R9.1 to O-R9.4, R10's O-R10.1 to O-R10.4, below).
 
 ---
 
@@ -1148,6 +1148,31 @@ average, then a tile per skill with a shown score. The question for the design t
 **Decided: follow the deck.** The deck's command palette lists Gradebook but not Reports,
 Attendance or Shared with me, and the product's palette does the same (`paletteResults.ts`). The
 question goes to the design team with DG-36, through DG-97.
+
+## Phase R — R10's open items (v0.17.0)
+
+R10's questions, [`80-r10.md`](Plan-80-R10)'s "Open items", moved here by T-R10.20. Each is built as its default.
+Thuong was told on 2026-12-18 that the defaults go on unless he says otherwise, and has not answered.
+
+### O-R10.1 — Video limits
+**Default (built):** MP4 only, at most 95 MiB and 30 minutes, one upload at a time. The 95 MiB comes
+from the 100 MB a request body may have on Cloudflare's Free plan in front of `api.quizzivy.com`, and
+holds about 13 minutes of 720p at 1 Mbit/s. Longer lessons need a direct upload to R2, an upload host
+that Cloudflare does not proxy, or a plan with a larger limit. Each changes the edge, the cost or the
+security posture.
+
+### O-R10.2 — Course test lessons in the Gradebook
+**Default (built):** they are left out of the Gradebook, Reports and the student's Grades, as O-R9.2
+decided. They stay in Grading, because someone has to grade them.
+
+### O-R10.3 — Listening scripts
+**Default (built):** a listening lesson has its text and no separate script. A script that a teacher
+can reveal needs a name that does not collide with E2E 9's `transcript` key, a review rule and a
+change to the leak tests.
+
+### O-R10.4 — Levels as ranges
+**Default (built):** a word list and a course have one level or none. The deck's course cards show
+"B1–B2", which its own dialogs cannot enter.
 
 ---
 

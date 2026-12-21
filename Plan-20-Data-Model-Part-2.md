@@ -177,6 +177,29 @@ the file it adds.
 | `00180_colleague_conversations.sql` | `conversations` gains `kind = 'colleague'` (`conversations_kind_check` re-added `NOT VALID` then validated), `colleague_low_id` and `colleague_high_id` (`RESTRICT`), `conversations_colleague_shape` and `conversations_colleague_columns` (`NOT VALID` then validated), `conversations_colleague_key` and the two side indexes; `SELECT` on the pair to `quizzivy_maintenance`; Down refuses while a colleague conversation exists; `lock_timeout` 5 s | F2 (T-F2.2), D-86, §69 |
 | `00181_add_assignments_gradebook_fields.sql` | `assignments.gradebook_category text NOT NULL DEFAULT 'test'` and `gradebook_weight smallint NOT NULL DEFAULT 10`; `assignments_gradebook_category_check` and `assignments_gradebook_weight_check`, each `NOT VALID` then validated; Down drops both columns; `lock_timeout` 5 s | R9 (T-R9.1), D-87, §70 |
 | `00182_message_attachment_previews.sql` | `message_attachments.preview_key text` (unique), `preview_width smallint`, `preview_height smallint`, `preview_tried boolean NOT NULL DEFAULT false`; `message_attachments_preview_check` `NOT VALID` then validated; `UPDATE` on the four columns to `quizzivy_app`; Down revokes and drops them; `lock_timeout` 5 s | DG-234 (Quizzivy/web#222), D-88, §71 |
+| `00183_create_word_lists.sql` | `word_lists` (one CEFR level or none), the owner index and `updated_at` trigger; `lock_timeout` 5 s | T-R10.1, §72 |
+| `00184_create_words.sql` | `words`: one term per list whatever its case, deferrable ordinal, optional `audio` asset by composite key | T-R10.1, D-05, D-13, §72 |
+| `00185_create_flashcard_assignments.sql` | `flashcard_assignments`: a list given to a class, 5, 10, 15 or 20 new words a day, the reminder switch; class `CASCADE`, list `RESTRICT` | T-R10.1, §72 |
+| `00186_create_word_reviews.sql` | `word_reviews`: a student's state with a word, PK `(student_id, word_id)`; both keys `CASCADE` | T-R10.1, D-89, §72 |
+| `00187_create_practice_days.sql` | `practice_days`, PK `(student_id, day)`; `DELETE` revoked from the app role | T-R10.1, D-89, §72 |
+| `00188_add_media_kind_video.sql` | `video` added to `app.media_kind`, alone in its file because the value cannot be used before it commits; Down refuses while a video exists and keeps the value | T-R10.2, D-90, §73 |
+| `00189_allow_video_media_assets.sql` | `media_assets` takes `video/mp4` up to 95 MiB and 30 minutes; `media_assets_duration_by_kind` replaces `media_assets_duration_ms_check` and `media_assets_audio_has_duration`; six checks keep a video off questions and groups, live and frozen; each `NOT VALID` then validated; Down refuses while a video exists; `lock_timeout` 5 s | T-R10.2, D-90, §73 |
+| `00190_create_courses.sql` | `courses` (one CEFR level or none, `draft` or `published`), the owner index and `updated_at` trigger; `lock_timeout` 5 s | T-R10.3, §74 |
+| `00191_create_course_units.sql` | `course_units`: deferrable ordinal, the release rule and the date only `on_date` has; `CASCADE` from the course | T-R10.3, D-13, §74 |
+| `00192_create_course_lessons.sql` | `course_lessons`: five kinds, each holding its own thing and no other; a published one must hold it; `published_at`; `RESTRICT` to the file, the list and the test; three partial indexes | T-R10.3, D-05, D-13, D-93, §74 |
+| `00193_create_course_classes.sql` | `course_classes`, PK `(course_id, class_id)`: start day and pace per class; class `CASCADE`, course `RESTRICT` | T-R10.3, §74 |
+| `00194_create_lesson_progress.sql` | `lesson_progress`, PK `(lesson_id, student_id)`; `UPDATE` and `DELETE` revoked from the app role | T-R10.3, D-92, §74 |
+| `00195_add_assignments_course_lesson.sql` | `assignments.course_lesson_id uuid`, nullable; its key `SET NULL`, `NOT VALID` then validated; Down drops the column; `lock_timeout` 5 s | T-R10.3, D-91, §74 |
+| `00196_index_assignments_course_lesson.sql` | `assignments_course_lesson_teacher_key` on `(course_lesson_id, created_by)`, partial, built and dropped `CONCURRENTLY` | T-R10.3, D-91, §74 |
+| `00197_guard_word_recordings.sql` | `words_audio_binding_guard`: `00113`'s rule for `words.audio_asset_id`, with its own function because the column has another name | T-R10.3, §72, §74 |
+| `00198_add_practice_reminder_event.sql` | `notification_preferences_event_check` admits `practice.reminder` | T-R10.6, §64 |
+| `00199_create_course_lesson_media_references.sql` | `course_lesson_media_references`, with `media_asset_binding_guard` | T-R10.7, §74 |
+| `00200_grant_maintenance_learn.sql` | `SELECT (owner_id)` on `word_lists` and `courses` for `quizzivy_maintenance` | T-R10.8a, §74 |
+| `00201_add_course_classes_started_units.sql` | `course_classes.started_units integer NOT NULL DEFAULT 0`, never below 0 | T-R10.8b, §74 |
+| `00202_add_content_shares_word_list.sql` | `content_shares.word_list_id`, and the three CHECKs replaced to take the kind `word_list` | T-R10.10, §62 |
+| `00203_index_content_shares_word_list.sql` | `content_shares_word_list_grantee_key`, concurrently | T-R10.10, §62 |
+| `00204_add_content_shares_course.sql` | `content_shares.course_id`, and the three CHECKs replaced to take the kind `course` | T-R10.10, §62 |
+| `00205_index_content_shares_course.sql` | `content_shares_course_grantee_key`, concurrently | T-R10.10, §62 |
 
 Notes on migration mechanics (§13.7):
 
@@ -796,10 +819,10 @@ carries only the column that moved), and their audit rows with a NULL actor.
 ## 28. Advisory-lock registry
 
 Every transaction advisory lock this codebase takes is in one of three
-namespaces. `pg_advisory_xact_lock(73819, <key>)` holds the fixed keys of the
+namespaces of two keys, or is a course's lock, which has one. `pg_advisory_xact_lock(73819, <key>)` holds the fixed keys of the
 table below: add a key here before it is used. `73820` holds one lock per
-media owner and `73821` one per phone number of a consultation request, both
-described under the table.
+media owner and `73821` one per phone number of a consultation request. These
+and the course's lock are described under the table.
 
 | Key | Holder | Serialises |
 |---|---|---|
@@ -807,7 +830,7 @@ described under the table.
 | 11 | Word imports (W-11a) | Run capacity allocation and renewal |
 | 40 | Maintenance windows (T-R1.12, T-R1.13, T-R4.12b) | `window-schedule`, `window-cancel` and `window-end` take it exclusively; the attempt start guard takes it shared, so no attempt starts between a window's scheduling and its extensions. `extendAssignment`, `updateAssignment`, `reopenAssignment`, `setStudentOverrides` and `deleteStudentOverride` take it shared too, before they lock the assignment row (`schedule.LockWindows`), so none of them runs between a window's scheduling and its extensions, and none can wait on a row that `window-schedule` holds while it waits on theirs |
 | 41 | Retired: the legacy join-code rotation (T-R4.22), removed in R5 (T-R5.1). Not reused | Each class's rotation across API machines, v0.10.0 to v0.11.x |
-| 42 | Notification scheduler (T-R7.14) | `pg_try_advisory_xact_lock(73819, 42)` in `notifications/repositories.Schedule.Locked`, taken first by each of the API's scheduled runs (`RunSchedule`, which writes the due emails and the weekly summaries in that one transaction): one run at a time across the API's machines. Each run processes every moment of the last 26 hours, and the outbox's dedupe keys make a second run a no-op. A run that does not get the lock writes nothing and tries again 30 seconds later. Nothing else takes it, and a run holds no other advisory lock |
+| 42 | Notification scheduler (T-R7.14) | `pg_try_advisory_xact_lock(73819, 42)` in `notifications/repositories.Schedule.Locked`, taken first by each of the API's scheduled runs (`RunSchedule`, which writes the due emails and the weekly summaries in that one transaction): one run at a time across the API's machines. Each run processes every moment of the last 26 hours, and the outbox's dedupe keys make a second run a no-op. A run that does not get the lock writes nothing and tries again 30 seconds later. T-R10.8b's extension of course windows (`courses/repositories.ExtendWindows`) takes it the same way, in a transaction of its own after that run, then each course's lock below and `40` shared. Nothing else takes it, and `RunSchedule` holds no other advisory lock |
 | 43 | Email dispatch (T-R5.2) | `pg_try_advisory_xact_lock(73819, 43)` in the API's and the worker's dispatcher: one batch is claimed and sent at a time across both processes, so the daily budget and the provider's request rate hold. A dispatcher that does not get it waits and tries again |
 | 44 | Role creation (T-R5.8) | `pg_advisory_xact_lock(73819, 44)` in `createRole`'s insert, then a count of `app.roles`: two creations cannot both take the last of the 200 roles the contract's lists hold (`ROLE_LIMIT_REACHED`). Nothing else takes it, and it is taken after the copy source's `FOR SHARE`, never before a role row lock. |
 | 45 | Seat and teacher limits (CR-002, D-060) | `pg_advisory_xact_lock(73819, 45)` in `shared/limits.Admit`, on the writing transaction, before it counts: two creations, enables or role changes cannot both take the last seat or teacher place. Taken only while a seat or teacher limit is set. |
@@ -835,6 +858,16 @@ a request under the cap of two is inserted in the same transaction, so
 requests sent together cannot all be stored. The key is a hash of what a
 visitor typed, which is why it has a namespace of its own. Two numbers whose
 hashes collide wait for each other and nothing else.
+
+**One course's assignments (T-R10.8b).**
+`pg_advisory_xact_lock(hashtextextended('course:' || <course id>::text, 0))`
+serialises what writes the assignments that deliver a course's test lessons:
+the sync that follows a class given or taken away and a test lesson
+published, and the extension of their windows. Its key is a single `bigint`,
+a space PostgreSQL keeps apart from every pair above. It is taken after the
+course's row lock, where the writer holds one, and before `40` and the
+assignments' rows. Two courses whose hashes collide wait for each other and
+nothing else.
 
 ## 29. Roles and permissions (T-R2.1)
 
@@ -1228,7 +1261,8 @@ CREATE TABLE app.notification_preferences (
 - **Later releases replace `notification_preferences_event_check` by name** to
   add switches (R7, R10). The constraint name is part of the interface. R7
   replaced it twice, `00162` (`message.received`) and `00170`
-  (`summary.weekly`), so it admits seven events (§64).
+  (`summary.weekly`), and R10 once, `00198` (`practice.reminder`), so it
+  admits eight events (§64).
 - **A message item is renewed, not merged** (T-R7.12). A reader holds one item
   per thread, keyed `msg:{conversation}`. While the thread stays unread each new
   message rewrites it with a new `id` and `created_at` (`Renew`, a statement of
@@ -1401,128 +1435,6 @@ The predicate must say `IS NOT DISTINCT FROM`, as `00011` does for audio: with a
 `= 'image'` a NULL kind makes the whole check NULL, and a CHECK passes on NULL, so alt
 text with no media at all would be accepted. Each Down drops its constraint, and the
 three files are numbered when R5 plans them.
-
-## 38. Per-student overrides (T-R4.12)
-
-`00101_create_assignment_student_overrides.sql` adds one table. Down drops it.
-
-```sql
-CREATE TABLE app.assignment_student_overrides (
-  assignment_id    uuid NOT NULL REFERENCES app.assignments(id) ON DELETE CASCADE,
-  student_id       uuid NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
-  closes_at        timestamptz,
-  duration_minutes integer,
-  extra_attempts   smallint NOT NULL DEFAULT 0,
-  reason           text NOT NULL,
-  created_by       uuid REFERENCES app.users(id) ON DELETE SET NULL,
-  created_at       timestamptz NOT NULL DEFAULT now(),
-  updated_at       timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (assignment_id, student_id)
-  -- and the four named checks in the table below
-);
-```
-
-| Constraint or index | What it holds |
-|---|---|
-| `assignment_student_overrides_pkey (assignment_id, student_id)` | One override per student and assignment; its leading column serves the cascade from `app.assignments` and every read of one assignment's overrides |
-| `assignment_student_overrides_student_idx (student_id)` | The cascade from `app.users` |
-| `..._duration_check` | `duration_minutes BETWEEN 1 AND 600`, the assignment's own bound |
-| `..._extra_attempts_check` | `extra_attempts BETWEEN 0 AND 10` |
-| `..._reason_check` | `char_length(reason) BETWEEN 1 AND 500`; the command stores the trimmed reason, so a reason of only whitespace never reaches the check |
-| `..._changes_check` | `closes_at IS NOT NULL OR duration_minutes IS NOT NULL OR extra_attempts > 0`: a row that changes nothing is a DELETE |
-
-`created_by` is `ON DELETE SET NULL`, so removing a teacher's account keeps the
-accommodation they gave. The previous release neither reads nor writes the table, so
-the table needs no expand step, and a rolled-back binary leaves its rows alone. The
-app role holds the usual `SELECT, INSERT, UPDATE, DELETE` through the default
-privileges. `00139_grant_maintenance_role.sql` grants `quizzivy_maintenance` `SELECT` of
-`assignment_id, student_id, closes_at` and `UPDATE (closes_at)` on it for the maintenance extension
-(T-R4.12b, §55).
-
-**The merge.** `setStudentOverrides` computes the merged row in its `wanted`
-CTE, from the existing override, and inserts that row: PostgreSQL checks the
-CHECKs on the proposed row before it looks for the conflict, so a candidate
-that carried only the request's fields would fail `..._changes_check` on a
-student whose stored row holds the rest. `ON CONFLICT DO UPDATE` then takes the
-merged values from `EXCLUDED`. The assignment row is held `FOR NO KEY UPDATE`
-for the transaction, which serialises writers of one assignment's window and
-overrides and does not block an attempt's insert (its foreign-key check takes
-`FOR KEY SHARE`).
-
-**Reading the student's window.** `schedule.OverrideJoin` is the `LEFT JOIN` on the
-student, `schedule.CloseOf("o")` the close it yields, and `schedule.Window.WithOverride`
-its Go twin; `attempts.Rules`, `attempts.RulesFor`, `LoadResult` and the student's card
-and intro all read through them. An override's `closes_at` never closes a student
-sooner: the close is `greatest(least(closed_at, closes_at), o.closes_at)`.
-
-**Moving the deadlines in progress (12b).** `extendAssignment`, `updateAssignment`,
-`reopenAssignment` and `setStudentOverrides` end by calling `schedule.RecomputeDeadlines` in the
-transaction that changed the window; `deleteStudentOverride` takes the same two locks and
-recomputes nothing, because removing an override can only shorten a student's window and a
-deadline never moves earlier. An update or a reopening recomputes the whole assignment
-unconditionally, and a shorter close or a Close now moves nothing for the same reason. An
-attempt whose `deadline_at` is not after the database's `now()` is over, swept or not, and is
-skipped, so no writer revives it. The recompute sets `deadline_at` of each `in_progress` attempt
-to `schedule.DeadlineOf("o")` where that is later than the deadline the attempt has: under a
-strict assignment `least(started_at + coalesce(o.duration_minutes, a.duration_minutes),
-CloseOf("o"))`, and under a flexible one (F1, §67) the student's close, `CloseOf("o")`. It writes
-one `attempt.extended` audit entry per attempt moved (`deadline_at` old and new, the cause, the
-assignment) through a data-modifying CTE. Under a flexible assignment it then moves each attempt
-it covers through every maintenance window already scheduled ahead, as scheduling the window
-would have, each move a `maintenance` audit entry of its own with the window's id (spec §13.9). A deadline
-never moves earlier: removing an override, or a time limit shorter than the one an attempt
-started under, leaves a running attempt alone, and a deadline that a maintenance window pushed
-past the rule stays where it is. The recompute is limited to `studentIds` for an override and
-runs over every attempt of the assignment for an extension.
-
-*Lock order, always:* the maintenance-windows advisory lock `(73819, 40)` shared, then the
-assignment row, then the attempt rows in id order. An attempt start takes the lock and the
-assignment row `FOR SHARE` before it inserts; the five writers above take the assignment row
-`FOR NO KEY UPDATE` (`updateAssignment` its long-standing `FOR UPDATE`), both of which conflict
-with `FOR SHARE`, so a start waits for them; a plain `NO KEY` lock does not conflict with the
-`FOR KEY SHARE` an attempt's foreign key takes. A start therefore either commits before the writer reads the
-attempts, and the recompute moves the attempt it inserted, or reads the rules after the writer
-committed, and computes its deadline from the new window. `window-schedule` takes the lock
-exclusively and updates assignments and attempts in one statement, so it never runs among them.
-`extendAttempt` takes the lock shared and then the attempt row (F1), so a flexible attempt it
-extends is moved through the windows ahead before any window can change.
-
-*The start race (R12a-5).* `attempts.Store.Create` re-reads the rules inside its transaction,
-after the maintenance guard, with `FOR SHARE OF a`, and stores the deadline it computes from
-that read, which for a flexible start is then moved through each window scheduled ahead
-(`schedule.ThroughWindows`, spec §13.9). The service's earlier read, outside the transaction, decides what the first
-maintenance check covers and nothing else: the transaction checks again that the student is
-targeted and that the committed window is open, and when `Rules.GuardedUntil` ends later than the
-span the first check covered, it runs the maintenance check a second time over the longer span.
-`GuardedUntil` is the deadline under strict and, under flexible (F1, §67), the instant after the
-start, so a flexible start is refused only while a window is under way. `FOR SHARE OF o` is not taken: an override is written under the assignment row
-lock, so the assignment lock already orders a start against every override write, and a lock on
-the override row would only add a second, unordered path. The override join is a `LEFT JOIN`,
-and `FOR SHARE` on its nullable side is refused by PostgreSQL in any case.
-
-## 39. Where a device last refreshed (T-R4.9)
-
-`00102_add_refresh_tokens_geo_label.sql` adds one nullable column. Down drops the constraint,
-then the column.
-
-```sql
-ALTER TABLE app.refresh_tokens
-  ADD COLUMN geo_label text
-    CONSTRAINT refresh_tokens_geo_label_check
-    CHECK (char_length(geo_label) BETWEEN 1 AND 80);
-```
-
-The server builds the label as "City, CC" from `CF-IPCity` and `CF-IPCountry`, only when
-`CLIENT_IP_HEADER` names `CF-Connecting-IP` and the request carries it. A sign-in stores it, and a
-rotation stores the label of its own request when it has one and copies the predecessor's when it
-has none, so a family's head row says where the device last signed in or refreshed. The check
-scans the table once while the column is added; `refresh_tokens` is pruned by expiry, so the scan is
-cheap, and a nullable column with no default rewrites nothing. The label reaches no log and no
-`audit_log` row, and leaves the server only in `GET /auth/sessions`, to the owner of the family.
-
-A session is a family with an unrevoked, unexpired row. The list reads it through
-`refresh_tokens_user_live_idx (user_id) WHERE revoked_at IS NULL`, and the current session's
-lookup by `token_hash` and `refresh_tokens_family_idx`; neither needed a new index.
 
 _Part 2 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-1) · [Next](Plan-20-Data-Model-Part-3)_
 

@@ -1,5 +1,127 @@
 _Part 3 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2) · [Next](Plan-20-Data-Model-Part-4)_
 
+## 38. Per-student overrides (T-R4.12)
+
+`00101_create_assignment_student_overrides.sql` adds one table. Down drops it.
+
+```sql
+CREATE TABLE app.assignment_student_overrides (
+  assignment_id    uuid NOT NULL REFERENCES app.assignments(id) ON DELETE CASCADE,
+  student_id       uuid NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
+  closes_at        timestamptz,
+  duration_minutes integer,
+  extra_attempts   smallint NOT NULL DEFAULT 0,
+  reason           text NOT NULL,
+  created_by       uuid REFERENCES app.users(id) ON DELETE SET NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (assignment_id, student_id)
+  -- and the four named checks in the table below
+);
+```
+
+| Constraint or index | What it holds |
+|---|---|
+| `assignment_student_overrides_pkey (assignment_id, student_id)` | One override per student and assignment; its leading column serves the cascade from `app.assignments` and every read of one assignment's overrides |
+| `assignment_student_overrides_student_idx (student_id)` | The cascade from `app.users` |
+| `..._duration_check` | `duration_minutes BETWEEN 1 AND 600`, the assignment's own bound |
+| `..._extra_attempts_check` | `extra_attempts BETWEEN 0 AND 10` |
+| `..._reason_check` | `char_length(reason) BETWEEN 1 AND 500`; the command stores the trimmed reason, so a reason of only whitespace never reaches the check |
+| `..._changes_check` | `closes_at IS NOT NULL OR duration_minutes IS NOT NULL OR extra_attempts > 0`: a row that changes nothing is a DELETE |
+
+`created_by` is `ON DELETE SET NULL`, so removing a teacher's account keeps the
+accommodation they gave. The previous release neither reads nor writes the table, so
+the table needs no expand step, and a rolled-back binary leaves its rows alone. The
+app role holds the usual `SELECT, INSERT, UPDATE, DELETE` through the default
+privileges. `00139_grant_maintenance_role.sql` grants `quizzivy_maintenance` `SELECT` of
+`assignment_id, student_id, closes_at` and `UPDATE (closes_at)` on it for the maintenance extension
+(T-R4.12b, §55).
+
+**The merge.** `setStudentOverrides` computes the merged row in its `wanted`
+CTE, from the existing override, and inserts that row: PostgreSQL checks the
+CHECKs on the proposed row before it looks for the conflict, so a candidate
+that carried only the request's fields would fail `..._changes_check` on a
+student whose stored row holds the rest. `ON CONFLICT DO UPDATE` then takes the
+merged values from `EXCLUDED`. The assignment row is held `FOR NO KEY UPDATE`
+for the transaction, which serialises writers of one assignment's window and
+overrides and does not block an attempt's insert (its foreign-key check takes
+`FOR KEY SHARE`).
+
+**Reading the student's window.** `schedule.OverrideJoin` is the `LEFT JOIN` on the
+student, `schedule.CloseOf("o")` the close it yields, and `schedule.Window.WithOverride`
+its Go twin; `attempts.Rules`, `attempts.RulesFor`, `LoadResult` and the student's card
+and intro all read through them. An override's `closes_at` never closes a student
+sooner: the close is `greatest(least(closed_at, closes_at), o.closes_at)`.
+
+**Moving the deadlines in progress (12b).** `extendAssignment`, `updateAssignment`,
+`reopenAssignment` and `setStudentOverrides` end by calling `schedule.RecomputeDeadlines` in the
+transaction that changed the window; `deleteStudentOverride` takes the same two locks and
+recomputes nothing, because removing an override can only shorten a student's window and a
+deadline never moves earlier. An update or a reopening recomputes the whole assignment
+unconditionally, and a shorter close or a Close now moves nothing for the same reason. An
+attempt whose `deadline_at` is not after the database's `now()` is over, swept or not, and is
+skipped, so no writer revives it. The recompute sets `deadline_at` of each `in_progress` attempt
+to `schedule.DeadlineOf("o")` where that is later than the deadline the attempt has: under a
+strict assignment `least(started_at + coalesce(o.duration_minutes, a.duration_minutes),
+CloseOf("o"))`, and under a flexible one (F1, §67) the student's close, `CloseOf("o")`. It writes
+one `attempt.extended` audit entry per attempt moved (`deadline_at` old and new, the cause, the
+assignment) through a data-modifying CTE. Under a flexible assignment it then moves each attempt
+it covers through every maintenance window already scheduled ahead, as scheduling the window
+would have, each move a `maintenance` audit entry of its own with the window's id (spec §13.9). A deadline
+never moves earlier: removing an override, or a time limit shorter than the one an attempt
+started under, leaves a running attempt alone, and a deadline that a maintenance window pushed
+past the rule stays where it is. The recompute is limited to `studentIds` for an override and
+runs over every attempt of the assignment for an extension.
+
+*Lock order, always:* the maintenance-windows advisory lock `(73819, 40)` shared, then the
+assignment row, then the attempt rows in id order. An attempt start takes the lock and the
+assignment row `FOR SHARE` before it inserts; the five writers above take the assignment row
+`FOR NO KEY UPDATE` (`updateAssignment` its long-standing `FOR UPDATE`), both of which conflict
+with `FOR SHARE`, so a start waits for them; a plain `NO KEY` lock does not conflict with the
+`FOR KEY SHARE` an attempt's foreign key takes. A start therefore either commits before the writer reads the
+attempts, and the recompute moves the attempt it inserted, or reads the rules after the writer
+committed, and computes its deadline from the new window. `window-schedule` takes the lock
+exclusively and updates assignments and attempts in one statement, so it never runs among them.
+`extendAttempt` takes the lock shared and then the attempt row (F1), so a flexible attempt it
+extends is moved through the windows ahead before any window can change.
+
+*The start race (R12a-5).* `attempts.Store.Create` re-reads the rules inside its transaction,
+after the maintenance guard, with `FOR SHARE OF a`, and stores the deadline it computes from
+that read, which for a flexible start is then moved through each window scheduled ahead
+(`schedule.ThroughWindows`, spec §13.9). The service's earlier read, outside the transaction, decides what the first
+maintenance check covers and nothing else: the transaction checks again that the student is
+targeted and that the committed window is open, and when `Rules.GuardedUntil` ends later than the
+span the first check covered, it runs the maintenance check a second time over the longer span.
+`GuardedUntil` is the deadline under strict and, under flexible (F1, §67), the instant after the
+start, so a flexible start is refused only while a window is under way. `FOR SHARE OF o` is not taken: an override is written under the assignment row
+lock, so the assignment lock already orders a start against every override write, and a lock on
+the override row would only add a second, unordered path. The override join is a `LEFT JOIN`,
+and `FOR SHARE` on its nullable side is refused by PostgreSQL in any case.
+
+## 39. Where a device last refreshed (T-R4.9)
+
+`00102_add_refresh_tokens_geo_label.sql` adds one nullable column. Down drops the constraint,
+then the column.
+
+```sql
+ALTER TABLE app.refresh_tokens
+  ADD COLUMN geo_label text
+    CONSTRAINT refresh_tokens_geo_label_check
+    CHECK (char_length(geo_label) BETWEEN 1 AND 80);
+```
+
+The server builds the label as "City, CC" from `CF-IPCity` and `CF-IPCountry`, only when
+`CLIENT_IP_HEADER` names `CF-Connecting-IP` and the request carries it. A sign-in stores it, and a
+rotation stores the label of its own request when it has one and copies the predecessor's when it
+has none, so a family's head row says where the device last signed in or refreshed. The check
+scans the table once while the column is added; `refresh_tokens` is pruned by expiry, so the scan is
+cheap, and a nullable column with no default rewrites nothing. The label reaches no log and no
+`audit_log` row, and leaves the server only in `GET /auth/sessions`, to the owner of the family.
+
+A session is a family with an unrevoked, unexpired row. The list reads it through
+`refresh_tokens_user_live_idx (user_id) WHERE revoked_at IS NULL`, and the current session's
+lookup by `token_hash` and `refresh_tokens_family_idx`; neither needed a new index.
+
 ## 40. Composed text (F-37)
 
 `00103_compose_text_nfc.sql` changes data and no schema. Be Vietnam Pro draws the precomposed
@@ -1324,134 +1446,6 @@ order nobody applies. An essay has no options and stays out. The rule keeps its 
 `ALTER TABLE`, `NOT VALID`, then validated. The Down refuses while a `tfng` or `matching` member keeps `fixed` and
 otherwise restores the original. Group members' frozen copy (`test_version_group_members.option_order`) has no
 type rule and needs none.
-
-## 59. Rubrics, matching and band grades (T-R6.1b)
-
-**`00150_create_question_rubric_criteria.sql`** creates `app.question_rubric_criteria (id, question_id → questions
-ON DELETE CASCADE, ordinal ≥ 0, label 1..80 and not blank)` with `UNIQUE (question_id, ordinal) DEFERRABLE INITIALLY
-IMMEDIATE`, the D-13 reorder pattern, and `app.test_version_rubric_criteria`, the same shape against
-`test_version_questions`, with a plain ordinal key and a second key `(test_version_question_id, id)`. The app role
-may not `UPDATE` the copy, as `00039` does for the frozen group graph. At most six criteria per question is the
-bank's rule (T-R6.3). When criteria exist, the band is their mean rounded half up to 0.5,
-`floor(mean × 2 + 0.5) ÷ 2`; without them the grader sets the band directly (D-65). Down refuses while either
-table holds a criterion, since a frozen rubric is part of a published essay's grading (QC-R6B-1), and otherwise
-drops both.
-
-**`00151_index_question_options_identity.sql`** is `-- +goose NO TRANSACTION` and builds
-`question_options_question_id_id_key ON app.question_options (question_id, id)` and
-`test_version_options_question_id_id_key ON app.test_version_options (test_version_question_id, id)`, both
-`UNIQUE` and `CONCURRENTLY`, since both tables hold rows and every save and publish writes them. An FK may
-reference the columns of a non-partial, non-deferrable unique index directly; `question_options_ordinal_key` cannot
-serve, being `DEFERRABLE`. Nothing attaches the index with `ADD CONSTRAINT … UNIQUE USING INDEX`, which would hand
-it to the constraint so that dropping the constraint dropped the index. Each build is preceded by
-`DROP INDEX CONCURRENTLY IF EXISTS`, so a rerun after an interrupted build removes the `INVALID` leftover instead of
-finding the name taken and recording the file over an index that enforces nothing (as `00133` and `00138` do). Down
-drops both.
-
-**`00152_create_question_match_items.sql`** (D-66):
-
-- `app.question_match_items (id, question_id → questions ON DELETE CASCADE, ordinal, text 1..500 and not blank,
-  correct_option_id)`, with `question_match_items_option_fk FOREIGN KEY (question_id, correct_option_id) REFERENCES
-  app.question_options (question_id, id) ON DELETE NO ACTION`, the deferrable ordinal key, and
-  `question_match_items_option_idx (question_id, correct_option_id)` for the FK's check when an option is deleted.
-- `app.test_version_match_items`, the same against `test_version_questions` and `test_version_options`, with
-  `UPDATE` revoked.
-- `match_allow_reuse boolean` on `questions` and `test_version_questions`, with
-  `CHECK ((type = 'matching') = (match_allow_reuse IS NOT NULL))` added `NOT VALID` and validated (§58). A
-  matching row can exist from `00145` on, so each table is first backfilled with `false`, the strict reading, and
-  the file applies wherever `00145` has run.
-
-The choices are the question's options in their order, none `is_correct`, keyed with roman numerals by the
-editor; the items carry letters. `NO ACTION` is checked at the end of the statement, so the purge of a matching
-question, which cascades to options and items together, passes, while deleting an option an item still names is
-refused; `RESTRICT` would depend on the order the cascade visits the two tables. A bank save that rewrites a
-question's options must therefore rewrite its items in the same statement or delete them first (T-R6.3). The
-editor's bounds are 12 options and 20 items (plan 76, DG-113), the bank's rule. Down refuses while a matching
-question exists in either table, or any item does (QC-R6B-1): it runs before `00145`'s refusal on a rollback to
-v0.12, and without its items and its reuse rule a published matching question can never be marked again.
-Otherwise it drops the columns and the tables; the indexes stay for `00151`'s Down.
-
-**`00153_add_attempt_answer_bands.sql`** (D-67):
-
-- `attempt_answers.band numeric(3,1)` with `attempt_answers_band_step CHECK (band IS NULL OR (band BETWEEN 3 AND 9
-  AND band * 2 = trunc(band * 2)))` and `attempt_answers_band_needs_score CHECK (band IS NULL OR manual_score IS NOT
-  NULL)`, both `NOT VALID` then validated. `numeric(3,1)` rounds 6.25 to 6.3 before the CHECK runs, which the step
-  rule then refuses.
-- `app.attempt_answer_criteria (attempt_id, question_id, criterion_id, band numeric(3,1) NOT NULL)`, `PRIMARY KEY
-  (attempt_id, question_id, criterion_id)`, `FOREIGN KEY (attempt_id, question_id) → attempt_answers ON DELETE
-  CASCADE`, and `attempt_answer_criteria_criterion_fk FOREIGN KEY (question_id, criterion_id) →
-  test_version_rubric_criteria (test_version_question_id, id) ON DELETE RESTRICT`, with the same step CHECK and an
-  index on `(question_id, criterion_id)` for the RESTRICT check. The plan named a single-column `criterion_id` FK;
-  the composite one also refuses a grade naming another question's criterion, and the index follows it (D-68).
-
-`manual_score = round(band × points ÷ 9, 2)`, so `final_score`, `finishGrading` and every points total are
-unchanged. The criteria table is not append-only: a regrade replaces its rows, as it overwrites `manual_score`. A
-grade that changes a mark is audited since T-R6.7 (D-069 in `decisions.md`, spec §13.4): one `attempt.graded` row per
-attempt, whose diff holds the changed `manualScore`, `band` and `criteria` as `{old, new}`; the tables themselves keep no
-history. The retention sweep keeps
-answer rows (D-61), so a band outlives a removed response with its points. Down refuses while any band or criterion
-grade exists, and otherwise drops the table and the column.
-
-Every transactional file in this section, Up and Down, sets `lock_timeout = '5s'` (QC-R6M-4, QC-R6M-6), as §58's do;
-`00151` runs outside a transaction and builds its indexes `CONCURRENTLY`, so it takes no lock that blocks writers.
-It waits, without a bound, for transactions older than it, so the deploy should not start beside a long one
-(QC-R6B-5). Nothing in the database ties a criterion, an item or a band to its question's type (QC-R6B-3): the
-bank's rules (T-R6.3) and the grader (T-R6.4) do. A v0.12 binary that regrades an essay overwrites `manual_score`
-and leaves `band`, so no binary older than T-R6.7 (band grading) may grade once bands are written.
-
-## 60. Media in question prose (T-R6.2b, DG-109, D-064)
-
-An image or audio block in a question's prompt or explanation names a media asset by id inside the JSON
-(`prompt_content`, `explanation_content`). `00154` makes each such name a row, so the database and not a scan of the JSON
-answers whether an asset is in use (D-69):
-
-- `app.question_media_references (question_id → questions ON DELETE CASCADE, field, media_asset_id, media_asset_kind)`,
-  primary key `(question_id, field, media_asset_id)`, written by `WriteMediaReferences` in the transaction that writes
-  the content and rewritten on every write.
-- `app.test_version_question_media_references`, the same keyed by `test_version_question_id`, written at publish
-  (T-R6.5b) and never updated (`REVOKE UPDATE`, as `00039` does for the frozen group graph).
-
-`field` is `prompt` or `explanation` (a CHECK), because the two are reached differently: a student signs a frozen prompt's
-media while sitting the paper, and an explanation's only through the gated result. The composite FK onto
-`media_assets (id, kind)` refuses an image block that names a recording, and `RESTRICT` keeps an asset row while any row
-names it. A prompt's audio marker names no asset (it places the question's own `media_asset_id`), so it has no row. The
-readers ("Used in", the delete refusal, the question count, the unreferenced sweep, staff readability and student reach)
-treat a row exactly as they treat the question's attached media. The Down refuses while either table holds a row.
-Both tables carry `00113`'s `media_asset_binding_guard`, so no row can name a file the sweep removed, and the guard's
-coverage test now finds every `app` table with a `media_asset_id` column rather than a fixed list (QC-R6D-1).
-
-## 61. Consultation requests (T-R11.6, D18, D-71)
-
-`00156_create_leads.sql` adds `app.leads`, one row per request the landing site's form stored (`POST /public/leads`):
-
-- what the person typed: `full_name` (1 to 120 characters, trimmed), `phone_digits` (`^[0-9]{9,15}$`, the digits of the
-  number as typed, so one number written two ways is one value), `interests text[]` (at most five of `ielts`, `toeic`,
-  `communication`, `kids`, `business`), `course_for` (`self`, `child`, `company`), `call_time` (`any`, `morning`,
-  `afternoon`, `evening`) and `locale` (`vi`, `en`), each a `text` with a CHECK, as `notifications.kind` is (D-28);
-- the consent: `privacy_notice_version` and `consented_at`, both `NOT NULL`;
-- the handling: `status` (`new`, `contacted`, `closed`, default `new`), `note` (1 to 1,000 characters or `NULL`),
-  `handled_by` (→ `users`, `ON DELETE SET NULL`) and `handled_at`;
-- `created_at` and `updated_at`, the latter by `app.set_updated_at()`.
-
-There is no column for an IP address or for anything about the device, and a test pins the column list, so adding one
-takes a decision (D-71). Indexes: `(created_at DESC)` for the Admin's list and the sweep's cutoff,
-`(status, created_at DESC)` for a tab and the count of new requests, `(phone_digits, created_at DESC)` for the form's
-cap on repeats, and a partial one on `handled_by` for the cascade from `users`.
-
-The form's cap, two stored requests per number in 24 hours, is counted under a transaction-scoped advisory lock on the
-number (`pg_advisory_xact_lock(73821, hashtext(phone_digits))`, §28's registry), because concurrent requests would
-otherwise all count before any inserts. The request and one `lead_received` email per recipient are written in one
-transaction.
-
-`quizzivy_app` holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` through `00009`'s default privileges. The retention
-sweep's fourth step deletes rows created more than 12 months ago as `quizzivy_maintenance`, in batches, and writes one
-`retention.leads_removed` audit row per batch that removed any; its grant is `SELECT (id, created_at), DELETE`
-(`00139`'s rule: the role reads nothing a command does not compare). The 12 months is D18's, not a setting, and the
-step runs under the sweep's one switch (O-R11.5).
-
-`00157_add_organization_lead_recipients.sql` adds `lead_recipients text[] NOT NULL DEFAULT '{}'` with
-`CHECK (cardinality(lead_recipients) <= 5)` to `app.organization_settings`: the addresses told of each new request,
-stored lower-case. The constant default needs no fill. Both files set `lock_timeout = '5s'` and have a working Down.
 
 _Part 3 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-2) · [Next](Plan-20-Data-Model-Part-4)_
 

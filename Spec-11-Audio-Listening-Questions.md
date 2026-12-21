@@ -116,6 +116,16 @@ do not grant a new allowance.
 
 ---
 
+### 11.6 Video (R10)
+
+- A video is a file of a lesson, never of a question. Accepted: MP4 alone, at most 95 MiB and 30 minutes. A file is a video when its `ftyp` brand may be one and it holds a picture track, so a voice memo stays audio. It is stored as it came, never transcoded.
+- The size comes from the edge: Cloudflare's Free plan refuses a request body over 100 MB (O-R10.1).
+- One upload past audio's 50 MB runs at a time on an API process; another answers `429`. The upload's read deadline is 15 minutes and its write deadline 17.
+- It plays in the browser's own player from a signed URL (§11.2), which the page renews when it runs out, going on from where the video stopped.
+- Besides the files of their tests, a student's signed URLs reach those of the lessons open to them and the recordings of the lists they practise. Any other file answers `403`.
+
+---
+
 _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-10-Integrity-Monitoring) · [Next](Spec-12-Design-Guidelines)_
 
 

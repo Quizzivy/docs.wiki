@@ -26,6 +26,21 @@
 **Version:** 0.128 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
+**Changes pending (R10, v0.17.0)**
+
+R10, Learn ([`docs/plan/80-r10.md`](Plan-80-R10)): word lists and flashcards, courses and lessons, and video as a media kind.
+
+- T-R10.1 T-R10.3 T-R10.7 T-R10.8a T-R10.8b T-R10.10 §13.3 The ten Learn tables, `assignments.course_lesson_id`, and the word list and the course as two more kinds of `content_shares` (`00183` to `00205`, [`docs/plan/20-data-model.md`](Plan-20-Data-Model) §62 and §72 to §74).
+- T-R10.2 §11.6 Video is a media kind: MP4, at most 95 MiB and 30 minutes, one long upload at a time.
+- T-R10.4 T-R10.5 §7 §7.4 §15 Word lists, words, their import, their classes, and the review schedule: when a word is known, how a word is going, the day's new words and the days in a row.
+- T-R10.6 §13.3 §15 The daily practice reminder, an eighth switch, in the app only.
+- T-R10.8a T-R10.8b T-R10.9 §7 §7.5 §15 Courses, units and lessons of five kinds, the release rules, the lesson gate on `startOrResumeAttempt` (`409 LESSON_LOCKED`), progress, and who needs a look. A test lesson is delivered as an assignment that the course manages and that stays out of Coming up, the calendar and Insights.
+- T-R10.10 §8 §15 Word lists and courses are shared and copied as tests and question sets are. A course shared with a teacher lets them read and assign what it uses, never edit it.
+- T-R10.13 T-R10.14 T-R10.22 §8 The teacher's Courses, a course's units, classes and progress, the lesson editor, and word lists and courses in Shared with me.
+- T-R10.12 §8 §15 The teacher's Vocabulary pages, and "Tạo từ văn bản" (`generateWords`), which asks the AI assistant for words from a text.
+- T-R10.15 T-R10.16 T-R10.17 T-R10.18 §9 The student's Learn, Course, Lesson and Flashcards pages, and the Practice card on Home.
+- Quizzivy/web#255 §8 The Media library holds videos as it holds audio and images: a Video tab, a video kind in its upload (MP4, at most 95 MiB and 30 minutes, sent again when the server is busy with another video), a video's own limits when it is replaced, its storage beside audio and images, and a card that shows its first frame and plays it. "Choose from Media" filters on Video, and where a question or a word picks a file it offers no video.
+
 **Changes since v0.127**
 
 Attachment previews (Quizzivy/web#222, the approved proposal `Message Attachment Preview.dc.html`, decided by Thuong on 2026-12-17 with every default).

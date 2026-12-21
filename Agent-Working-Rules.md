@@ -243,7 +243,12 @@ web/               quizzivy-web
                    page and a class's register (R8), features/gradebook the teacher's
                    Gradebook, its export dialog and term menu (pages/teacher/) and the
                    student's Grades at /grades (pages/student/, R9), and features/reports
-                   the teacher's Reports (R9); lib/i18n/schedule.ts is the one
+                   the teacher's Reports (R9); features/vocabulary is the teacher's word
+                   lists, features/courses the teacher's Courses, a course and the lesson
+                   editor, features/learn the student's Learn, Course, Lesson and Flashcards
+                   pages and Home's Practice card, and features/learning the teacher's
+                   Assign dialog, class table and class progress, which word lists and
+                   courses share (R10); lib/i18n/schedule.ts is the one
                    formatter of slots, schedule lines, weeks, days and times for every
                    schedule surface
   tests/           units/ integration/ e2e/ support/ -- see web/tests/README.md
@@ -280,7 +285,10 @@ server/            Go module `quizzivy`: a modular monolith
                      gradebook (the gradebook, its CSV and Excel export, Reports and a
                      student's Grades: read models over the results, attendance and
                      activity other modules write, never written through; one counted-attempt
-                     rule for all of them) is R9's
+                     rule for all of them) is R9's;
+                     vocabulary (word lists, words, flashcard assignments, the review
+                     schedule, practice days) and courses (courses, units, lessons, the
+                     classes that take one, the release rules, progress) are R10's
   tests/             end-to-end tests (build tag e2e)
   gen/openapi/       generated, committed, never hand-edited (gen/contract/ too)
 migrations/        goose, forward-only, 00001…
@@ -912,7 +920,19 @@ attempt without it.
 The same applies to `app.media_assets`: anything inserting into
 `app.test_version_questions` must call `media.LockForVersionUse` first, or a
 publish can freeze a reference to an asset a concurrent delete is removing.
-`TestLockForVersionUseSerialisesAgainstDelete` covers it.
+`TestLockForVersionUseSerialisesAgainstDelete` covers it. Since R10 it applies as
+well to anything that puts a media reference on a word (`app.words.audio_asset_id`)
+or a lesson (`app.course_lessons.media_asset_id`, and
+`app.course_lesson_media_references`, the files its text names);
+`TestAWordOrALessonAndADeleteOfItsFileSerialise` drives both, as `word` and `lesson`.
+
+**A start asks the lesson gate only for a course's test lesson** (R10).
+`StartOrResume` reads `course_lesson_id` from the assignment; when it is set and no
+attempt is live, it asks the courses module through `ports.LessonGate` and answers
+`409 LESSON_LOCKED` when the lesson is not open to the student. An assignment
+without a course never reaches the gate, and a live attempt resumes whatever the
+gate would say. With no gate wired, a lesson's test is locked, never open. R-13 in
+[`docs/plan/30-risks.md`](Plan-30-Risks) says why.
 
 Five tests are canaries. If one starts failing, something load-bearing broke —
 fix the cause, never the test:

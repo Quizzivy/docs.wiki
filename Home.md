@@ -170,6 +170,7 @@ To run the app, start with the README of `Quizzivy/api`, then that of
 **Other**
 
 - [Query review at volume: EXPLAIN capture, 2026-12-16](Api-Docs-Perf-Explain-2026-12-16)
+- [Query review at volume: EXPLAIN capture, 2026-12-18](Api-Docs-Perf-Explain-2026-12-18)
 
 
 ---

@@ -1,5 +1,133 @@
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 
+## 59. Rubrics, matching and band grades (T-R6.1b)
+
+**`00150_create_question_rubric_criteria.sql`** creates `app.question_rubric_criteria (id, question_id → questions
+ON DELETE CASCADE, ordinal ≥ 0, label 1..80 and not blank)` with `UNIQUE (question_id, ordinal) DEFERRABLE INITIALLY
+IMMEDIATE`, the D-13 reorder pattern, and `app.test_version_rubric_criteria`, the same shape against
+`test_version_questions`, with a plain ordinal key and a second key `(test_version_question_id, id)`. The app role
+may not `UPDATE` the copy, as `00039` does for the frozen group graph. At most six criteria per question is the
+bank's rule (T-R6.3). When criteria exist, the band is their mean rounded half up to 0.5,
+`floor(mean × 2 + 0.5) ÷ 2`; without them the grader sets the band directly (D-65). Down refuses while either
+table holds a criterion, since a frozen rubric is part of a published essay's grading (QC-R6B-1), and otherwise
+drops both.
+
+**`00151_index_question_options_identity.sql`** is `-- +goose NO TRANSACTION` and builds
+`question_options_question_id_id_key ON app.question_options (question_id, id)` and
+`test_version_options_question_id_id_key ON app.test_version_options (test_version_question_id, id)`, both
+`UNIQUE` and `CONCURRENTLY`, since both tables hold rows and every save and publish writes them. An FK may
+reference the columns of a non-partial, non-deferrable unique index directly; `question_options_ordinal_key` cannot
+serve, being `DEFERRABLE`. Nothing attaches the index with `ADD CONSTRAINT … UNIQUE USING INDEX`, which would hand
+it to the constraint so that dropping the constraint dropped the index. Each build is preceded by
+`DROP INDEX CONCURRENTLY IF EXISTS`, so a rerun after an interrupted build removes the `INVALID` leftover instead of
+finding the name taken and recording the file over an index that enforces nothing (as `00133` and `00138` do). Down
+drops both.
+
+**`00152_create_question_match_items.sql`** (D-66):
+
+- `app.question_match_items (id, question_id → questions ON DELETE CASCADE, ordinal, text 1..500 and not blank,
+  correct_option_id)`, with `question_match_items_option_fk FOREIGN KEY (question_id, correct_option_id) REFERENCES
+  app.question_options (question_id, id) ON DELETE NO ACTION`, the deferrable ordinal key, and
+  `question_match_items_option_idx (question_id, correct_option_id)` for the FK's check when an option is deleted.
+- `app.test_version_match_items`, the same against `test_version_questions` and `test_version_options`, with
+  `UPDATE` revoked.
+- `match_allow_reuse boolean` on `questions` and `test_version_questions`, with
+  `CHECK ((type = 'matching') = (match_allow_reuse IS NOT NULL))` added `NOT VALID` and validated (§58). A
+  matching row can exist from `00145` on, so each table is first backfilled with `false`, the strict reading, and
+  the file applies wherever `00145` has run.
+
+The choices are the question's options in their order, none `is_correct`, keyed with roman numerals by the
+editor; the items carry letters. `NO ACTION` is checked at the end of the statement, so the purge of a matching
+question, which cascades to options and items together, passes, while deleting an option an item still names is
+refused; `RESTRICT` would depend on the order the cascade visits the two tables. A bank save that rewrites a
+question's options must therefore rewrite its items in the same statement or delete them first (T-R6.3). The
+editor's bounds are 12 options and 20 items (plan 76, DG-113), the bank's rule. Down refuses while a matching
+question exists in either table, or any item does (QC-R6B-1): it runs before `00145`'s refusal on a rollback to
+v0.12, and without its items and its reuse rule a published matching question can never be marked again.
+Otherwise it drops the columns and the tables; the indexes stay for `00151`'s Down.
+
+**`00153_add_attempt_answer_bands.sql`** (D-67):
+
+- `attempt_answers.band numeric(3,1)` with `attempt_answers_band_step CHECK (band IS NULL OR (band BETWEEN 3 AND 9
+  AND band * 2 = trunc(band * 2)))` and `attempt_answers_band_needs_score CHECK (band IS NULL OR manual_score IS NOT
+  NULL)`, both `NOT VALID` then validated. `numeric(3,1)` rounds 6.25 to 6.3 before the CHECK runs, which the step
+  rule then refuses.
+- `app.attempt_answer_criteria (attempt_id, question_id, criterion_id, band numeric(3,1) NOT NULL)`, `PRIMARY KEY
+  (attempt_id, question_id, criterion_id)`, `FOREIGN KEY (attempt_id, question_id) → attempt_answers ON DELETE
+  CASCADE`, and `attempt_answer_criteria_criterion_fk FOREIGN KEY (question_id, criterion_id) →
+  test_version_rubric_criteria (test_version_question_id, id) ON DELETE RESTRICT`, with the same step CHECK and an
+  index on `(question_id, criterion_id)` for the RESTRICT check. The plan named a single-column `criterion_id` FK;
+  the composite one also refuses a grade naming another question's criterion, and the index follows it (D-68).
+
+`manual_score = round(band × points ÷ 9, 2)`, so `final_score`, `finishGrading` and every points total are
+unchanged. The criteria table is not append-only: a regrade replaces its rows, as it overwrites `manual_score`. A
+grade that changes a mark is audited since T-R6.7 (D-069 in `decisions.md`, spec §13.4): one `attempt.graded` row per
+attempt, whose diff holds the changed `manualScore`, `band` and `criteria` as `{old, new}`; the tables themselves keep no
+history. The retention sweep keeps
+answer rows (D-61), so a band outlives a removed response with its points. Down refuses while any band or criterion
+grade exists, and otherwise drops the table and the column.
+
+Every transactional file in this section, Up and Down, sets `lock_timeout = '5s'` (QC-R6M-4, QC-R6M-6), as §58's do;
+`00151` runs outside a transaction and builds its indexes `CONCURRENTLY`, so it takes no lock that blocks writers.
+It waits, without a bound, for transactions older than it, so the deploy should not start beside a long one
+(QC-R6B-5). Nothing in the database ties a criterion, an item or a band to its question's type (QC-R6B-3): the
+bank's rules (T-R6.3) and the grader (T-R6.4) do. A v0.12 binary that regrades an essay overwrites `manual_score`
+and leaves `band`, so no binary older than T-R6.7 (band grading) may grade once bands are written.
+
+## 60. Media in question prose (T-R6.2b, DG-109, D-064)
+
+An image or audio block in a question's prompt or explanation names a media asset by id inside the JSON
+(`prompt_content`, `explanation_content`). `00154` makes each such name a row, so the database and not a scan of the JSON
+answers whether an asset is in use (D-69):
+
+- `app.question_media_references (question_id → questions ON DELETE CASCADE, field, media_asset_id, media_asset_kind)`,
+  primary key `(question_id, field, media_asset_id)`, written by `WriteMediaReferences` in the transaction that writes
+  the content and rewritten on every write.
+- `app.test_version_question_media_references`, the same keyed by `test_version_question_id`, written at publish
+  (T-R6.5b) and never updated (`REVOKE UPDATE`, as `00039` does for the frozen group graph).
+
+`field` is `prompt` or `explanation` (a CHECK), because the two are reached differently: a student signs a frozen prompt's
+media while sitting the paper, and an explanation's only through the gated result. The composite FK onto
+`media_assets (id, kind)` refuses an image block that names a recording, and `RESTRICT` keeps an asset row while any row
+names it. A prompt's audio marker names no asset (it places the question's own `media_asset_id`), so it has no row. The
+readers ("Used in", the delete refusal, the question count, the unreferenced sweep, staff readability and student reach)
+treat a row exactly as they treat the question's attached media. The Down refuses while either table holds a row.
+Both tables carry `00113`'s `media_asset_binding_guard`, so no row can name a file the sweep removed, and the guard's
+coverage test now finds every `app` table with a `media_asset_id` column rather than a fixed list (QC-R6D-1).
+
+## 61. Consultation requests (T-R11.6, D18, D-71)
+
+`00156_create_leads.sql` adds `app.leads`, one row per request the landing site's form stored (`POST /public/leads`):
+
+- what the person typed: `full_name` (1 to 120 characters, trimmed), `phone_digits` (`^[0-9]{9,15}$`, the digits of the
+  number as typed, so one number written two ways is one value), `interests text[]` (at most five of `ielts`, `toeic`,
+  `communication`, `kids`, `business`), `course_for` (`self`, `child`, `company`), `call_time` (`any`, `morning`,
+  `afternoon`, `evening`) and `locale` (`vi`, `en`), each a `text` with a CHECK, as `notifications.kind` is (D-28);
+- the consent: `privacy_notice_version` and `consented_at`, both `NOT NULL`;
+- the handling: `status` (`new`, `contacted`, `closed`, default `new`), `note` (1 to 1,000 characters or `NULL`),
+  `handled_by` (→ `users`, `ON DELETE SET NULL`) and `handled_at`;
+- `created_at` and `updated_at`, the latter by `app.set_updated_at()`.
+
+There is no column for an IP address or for anything about the device, and a test pins the column list, so adding one
+takes a decision (D-71). Indexes: `(created_at DESC)` for the Admin's list and the sweep's cutoff,
+`(status, created_at DESC)` for a tab and the count of new requests, `(phone_digits, created_at DESC)` for the form's
+cap on repeats, and a partial one on `handled_by` for the cascade from `users`.
+
+The form's cap, two stored requests per number in 24 hours, is counted under a transaction-scoped advisory lock on the
+number (`pg_advisory_xact_lock(73821, hashtext(phone_digits))`, §28's registry), because concurrent requests would
+otherwise all count before any inserts. The request and one `lead_received` email per recipient are written in one
+transaction.
+
+`quizzivy_app` holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` through `00009`'s default privileges. The retention
+sweep's fourth step deletes rows created more than 12 months ago as `quizzivy_maintenance`, in batches, and writes one
+`retention.leads_removed` audit row per batch that removed any; its grant is `SELECT (id, created_at), DELETE`
+(`00139`'s rule: the role reads nothing a command does not compare). The 12 months is D18's, not a setting, and the
+step runs under the sweep's one switch (O-R11.5).
+
+`00157_add_organization_lead_recipients.sql` adds `lead_recipients text[] NOT NULL DEFAULT '{}'` with
+`CHECK (cardinality(lead_recipients) <= 5)` to `app.organization_settings`: the addresses told of each new request,
+stored lower-case. The constant default needs no fill. Both files set `lock_timeout = '5s'` and have a working Down.
+
 ## 62. Question sets, content shares and co-editing provenance (T-R7.1)
 
 Three files, two new empty tables and two nullable columns on populated ones. No index is built on a
@@ -43,11 +171,17 @@ questions (the domain's cap, not a constraint).
 
 The app role holds all four privileges. Stop sharing and Remove from my list delete the row and nothing
 else: an assignment reaches its version through its own scope, never through a grant. A soft-deleted test
-keeps its grants, which every read ignores; a set's delete removes its grants in the same statement. R10
-widens the table with `word_list_id` and `course_id`, each a plain `ON DELETE CASCADE` FK, by replacing the
-three CHECKs (the file's header). The access SQL is defined once, in `shared/visibility` (`TestAccess`,
-`SetAccess`, `SharedTestIDs`, `QuestionAccess`): `owner` for the owner and `scope.all`, the caller's grant
-level, or NULL.
+keeps its grants, which every read ignores; a set's delete removes its grants in the same statement. The access
+SQL is defined once, in `shared/visibility` (`TestAccess`, `SetAccess`, `SharedTestIDs`, `QuestionAccess`,
+and since R10 `WordListAccess`, `CourseAccess` and `TestVersionsAccess`): `owner` for the owner and
+`scope.all`, the caller's grant level, or NULL.
+
+`00202` and `00204` (T-R10.10) add `word_list_id` and `course_id`, each a plain `ON DELETE CASCADE` FK, and
+replace the three CHECKs through the new kind, `NOT VALID` and then validated. `00203` and `00205` build
+`content_shares_word_list_grantee_key` and `content_shares_course_grantee_key` concurrently, as partial
+unique indexes. The Downs refuse while a grant of the kind exists. A word list or a course that is deleted
+softly keeps its grants, which every read ignores. A published lesson of a shared course also lets its
+grantee read (`use`) the lesson's word list and the published versions of its test.
 
 The four new `RESTRICT` keys to `users` (`question_sets_owner_id_fkey`, `question_sets_created_by_fkey`,
 `question_set_items_added_by_fkey`, `content_shares_granted_by_fkey`) report `referencedBy: owned_content`.
@@ -146,16 +280,18 @@ partial indexes; anonymisation's tie delete scans `messaging_ties` by `student_i
 
 ## 64. Notification switches and email (T-R7.9, T-R7.13, T-R7.14)
 
-`notification_preferences_event_check` admits seven events: `attempt.submitted`, `attempt.flagged`,
-`assignment.closing`, `assignment.due_soon`, `result.ready`, `message.received` (`00162`, T-R7.9) and
-`summary.weekly` (`00170`, T-R7.13). Each replaces the CHECK by name, `NOT VALID` then `VALIDATE`. `00162`'s
+`notification_preferences_event_check` admits eight events: `attempt.submitted`, `attempt.flagged`,
+`assignment.closing`, `assignment.due_soon`, `result.ready`, `message.received` (`00162`, T-R7.9),
+`summary.weekly` (`00170`, T-R7.13) and `practice.reminder` (`00198`, T-R10.6). Each replaces the CHECK by name, `NOT VALID` then `VALIDATE`. `00162`'s
 Down deletes the saved `message.received` rows and restores R4's five; `00170`'s deletes the
-`summary.weekly` rows and restores `00162`'s six. Plan 77 gave both events to T-R7.13; `message.received`
+`summary.weekly` rows and restores `00162`'s six; `00198`'s deletes the `practice.reminder` rows and restores
+`00170`'s seven. Plan 77 gave both events to T-R7.13; `message.received`
 landed with the messaging contract, which already answered six rows.
 
 `email` governs email since R7 (T-R7.13). A missing row is the deck's default: in the app on, except
 `summary.weekly`; by email on for a teacher's `attempt.flagged`, `message.received` and `summary.weekly`, off
-for `attempt.submitted` and `assignment.closing`. A student has one switch for both channels (DG-82): a
+for `attempt.submitted`, `assignment.closing` and `practice.reminder`. No email goes with
+`practice.reminder`, whatever its `email` says. A student has one switch for both channels (DG-82): a
 student's `email` is always stored equal to `in_app`, and a student's email is decided by `in_app`.
 
 `00171_reset_pre_r7_notification_emails.sql` is a data step. R4's page showed only the In app switch and
@@ -167,7 +303,8 @@ nothing: the column was never read before R7 (O-R7.9).
 Share and collaborator notices have no switch (`content.shared`, `test.published_by_collaborator`), nor have
 the AI assistant's three, whose emails T-R7.23 added. Their in-app dedupe keys are
 `shared:{kind}:{resource}` and `collaborator_published:{test}:{version}`. A message item is
-`msg:{conversation}`, renewed per message (§34), and `summary.weekly` items are keyed `weekly:{isoWeek}`,
+`msg:{conversation}`, renewed per message (§34), `practice.reminder` items are keyed
+`practice:{student}:{date}`, the student's own day, and `summary.weekly` items are keyed `weekly:{isoWeek}`,
 written by the scheduler under the switch's in-app column, off by default, and never rewritten. The email
 side is §49.
 
@@ -613,6 +750,194 @@ GRANT UPDATE (preview_key, preview_width, preview_height, preview_tried) ON app.
 - **The Down** revokes the grant and drops the constraints and columns; it refuses nothing, since
   the v0.16.4 binary never reads them. The preview objects stay until the object sweep removes
   them as named by no row.
+
+## 72. Vocabulary and flashcards (T-R10.1, D-89)
+
+Five new tables, each in its own file (`00183` to `00187`), hold R10's word lists, their words, the
+classes that practise them and what each student knows. All are empty when created, so their indexes
+are inline; each file sets `lock_timeout` to 5 s because its foreign keys lock a populated table.
+
+```sql
+CREATE TABLE app.word_lists (                    -- 00183
+  id          uuid PRIMARY KEY DEFAULT uuidv7(),
+  owner_id    uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  name        text NOT NULL,                     -- word_lists_name_check: 1 to 120, not blank
+  level       text,                              -- word_lists_level_check: pre_a1 | a1 | a2 | b1 | b2 | c1 | c2
+  description text,                              -- at most 500
+  created_by  uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  updated_by  uuid REFERENCES app.users(id) ON DELETE SET NULL,
+  created_at, updated_at, deleted_at
+);
+CREATE INDEX word_lists_owner_idx ON app.word_lists (owner_id, updated_at DESC) WHERE deleted_at IS NULL;
+
+CREATE TABLE app.words (                         -- 00184
+  id               uuid PRIMARY KEY DEFAULT uuidv7(),
+  list_id          uuid NOT NULL REFERENCES app.word_lists(id) ON DELETE CASCADE,
+  ordinal          integer NOT NULL,             -- words_list_ordinal_key, deferrable [D-13]
+  term             text NOT NULL,                -- 1 to 120, not blank
+  part_of_speech   text,                         -- noun | verb | adjective | adverb | phrasal_verb
+  meaning          text,                         -- at most 300
+  example          text,                         -- at most 500
+  audio_asset_id   uuid,
+  audio_asset_kind app.media_kind,               -- words_audio_pair, words_audio_is_audio [D-05]
+  created_at, updated_at,
+  CONSTRAINT words_audio_fkey FOREIGN KEY (audio_asset_id, audio_asset_kind)
+    REFERENCES app.media_assets (id, kind) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX words_list_term_key ON app.words (list_id, lower(term));
+CREATE INDEX words_audio_idx ON app.words (audio_asset_id) WHERE audio_asset_id IS NOT NULL;
+
+CREATE TABLE app.flashcard_assignments (         -- 00185
+  id                uuid PRIMARY KEY DEFAULT uuidv7(),
+  word_list_id      uuid NOT NULL REFERENCES app.word_lists(id) ON DELETE RESTRICT,
+  class_id          uuid NOT NULL REFERENCES app.classes(id) ON DELETE CASCADE,
+  new_words_per_day smallint NOT NULL DEFAULT 10,      -- 5 | 10 | 15 | 20
+  daily_reminder    boolean NOT NULL DEFAULT true,
+  assigned_by       uuid NOT NULL REFERENCES app.users(id) ON DELETE RESTRICT,
+  assigned_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT flashcard_assignments_list_class_key UNIQUE (word_list_id, class_id)
+);
+CREATE INDEX flashcard_assignments_class_idx ON app.flashcard_assignments (class_id);
+
+CREATE TABLE app.word_reviews (                  -- 00186
+  student_id        uuid NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
+  word_id           uuid NOT NULL REFERENCES app.words(id) ON DELETE CASCADE,
+  ease              numeric(3,2) NOT NULL,       -- 1.30 to 3.00
+  interval_days     smallint NOT NULL,           -- 0 to 365
+  repetitions       integer NOT NULL,            -- 0 or more
+  lapses            integer NOT NULL,            -- 0 or more
+  due_at            timestamptz NOT NULL,
+  last_grade        smallint,                    -- 1 Again, 2 Hard, 3 Good, 4 Easy
+  last_review_id    uuid NOT NULL,
+  first_reviewed_at timestamptz NOT NULL,
+  last_reviewed_at  timestamptz NOT NULL,
+  PRIMARY KEY (student_id, word_id)
+);
+CREATE INDEX word_reviews_due_idx ON app.word_reviews (student_id, due_at);
+CREATE INDEX word_reviews_word_idx ON app.word_reviews (word_id);
+
+CREATE TABLE app.practice_days (                 -- 00187
+  student_id uuid NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
+  day        date NOT NULL,
+  reviews    integer NOT NULL,                   -- 1 or more
+  PRIMARY KEY (student_id, day)
+);
+```
+
+- **A word is one term of its list**, whatever its case; two lists may hold the same term. Its
+  recording can only be audio, which the composite key holds in the schema: a picture is refused, and
+  so is a video (§73).
+- **A review state, not a log** (D-89). `last_review_id` is the client's id for the review that wrote
+  the state, so a retried review is recognised and not applied twice. A row exists only once the word
+  has been reviewed.
+- **`day` is the student's own calendar day**, in the time zone of their profile. The app role may not
+  delete a row: nothing takes a practised day back.
+- **Two indexes serve a word's delete**: `words_audio_idx` is the check an asset's delete makes, and
+  `word_reviews_word_idx` is the cascade from a word and the list's stats over its students.
+- **Deleting a class** takes its flashcard assignments and leaves what its students learned, which
+  names no class. **Deleting a word** takes its review state and no practised day. **Deleting a
+  student** takes both. A list a class has cannot be purged.
+- **Deleting a user** who owns or made a list is refused by `word_lists_owner_id_fkey` or
+  `word_lists_created_by_fkey` (409, `referencedBy: owned_content`), and one who assigned flashcards by
+  `flashcard_assignments_assigned_by_fkey` (`assignments`).
+- **Privileges.** `quizzivy_app` holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the first four and
+  no `DELETE` on `practice_days`. `quizzivy_maintenance` holds `SELECT (owner_id)` on
+  `word_lists` since `00200` (T-R10.8a), and nothing on the others.
+- **The Downs** drop the tables, rows included, and refuse nothing.
+
+## 73. Video as a media kind (T-R10.2, D-90)
+
+`00188` adds `video` to `app.media_kind`, and `00189` says what such an asset may be. A video is for a
+lesson (T-R10.3) and nothing else.
+
+| Kind | Types | Size | Duration |
+|---|---|---|---|
+| `audio` | `audio/mpeg`, `audio/mp4`, `audio/aac` | 50 MiB | required, 5 minutes |
+| `image` | `image/png`, `image/jpeg`, `image/webp` | 10 MiB | none |
+| `video` | `video/mp4` | 95 MiB (99,614,720 bytes) | required, 30 minutes |
+
+- **95 MiB** with its multipart framing stays under the 100 MB request body Cloudflare lets through.
+  The contract publishes the limits in `x-media-limits`, and a test holds the server to them.
+- **One check per rule, written by kind.** `media_assets_duration_by_kind` replaces the two that spoke
+  of audio alone; the type, kind and size checks keep their names.
+- **No paper holds a video.** `questions_media_not_video`, `question_media_references_not_video`,
+  `group_stimulus_assets_not_video`, `tvq_media_not_video`, `tvq_media_references_not_video` and
+  `tvga_not_video` refuse it. The group recordings (`00037`, `00039`) and a word's recording (§72)
+  already held audio alone.
+- **What makes a file a video** is its content: an MP4 with a picture track. An MP4 of sound alone
+  stays audio, whatever its name or brand.
+- **The Downs** refuse while a video exists, and `00188`'s leaves the enum value behind (D-90).
+
+## 74. Courses (T-R10.3, D-91 to D-93)
+
+Five new tables (`00190` to `00194`) and a link on `assignments` (`00195`, `00196`).
+
+```sql
+CREATE TABLE app.courses (                       -- 00190
+  id, owner_id, created_by   uuid,               -- users, RESTRICT
+  title, level, description  text,               -- 1-160; one CEFR level or NULL; up to 500
+  status                     text,               -- draft | published
+  updated_by, created_at, updated_at, deleted_at
+);
+CREATE TABLE app.course_units (                  -- 00191
+  id, course_id              uuid,               -- CASCADE
+  ordinal                    smallint,           -- UNIQUE (course_id, ordinal) DEFERRABLE
+  title, release_rule        text,               -- open | after_previous | on_date
+  release_on                 date                -- set exactly when on_date
+);
+CREATE TABLE app.course_lessons (                -- 00192
+  id, unit_id                uuid,               -- CASCADE
+  ordinal                    smallint,           -- UNIQUE (unit_id, ordinal) DEFERRABLE
+  kind, title, status        text,
+  published_at               timestamptz,        -- set exactly while published
+  minutes                    smallint,           -- 1-240
+  body                       jsonb,              -- semantic_v1
+  media_asset_id, media_asset_kind, word_list_id, test_id   -- RESTRICT
+);
+CREATE TABLE app.course_classes (                -- 00193
+  course_id, class_id        uuid,               -- PK; RESTRICT, CASCADE
+  starts_on date, pace text, assigned_by uuid, assigned_at timestamptz,
+  started_units              integer             -- 00201
+);
+CREATE TABLE app.lesson_progress (               -- 00194
+  lesson_id, student_id      uuid,               -- PK; both CASCADE
+  completed_at               timestamptz
+);
+```
+
+| Lesson kind | Holds | May also hold |
+|---|---|---|
+| `reading` | `body` | |
+| `video` | a `video` asset | `body`, its notes |
+| `listening` | an `audio` asset | `body`, its notes |
+| `flashcards` | `word_list_id` | |
+| `test` | `test_id` | |
+
+- **A draft may lack what its kind holds; a published lesson may not.** No lesson holds another
+  kind's thing. Both are checks, so a half-built lesson never reaches a student.
+- **The start day and the pace belong to the class**, so two classes take one course at their own
+  times. `started_units` (`00201`, T-R10.8b) counts the units the two had let through when either last
+  changed. It never falls, so a start day moved later closes no unit the class had reached.
+- **A lesson names no removed file.** `course_lessons_media_binding_guard` is `00113`'s guard, as on every
+  table that names a file. `00197` gives a word's recording (§72) the same, which `00184` had left out.
+- **The files a body shows are rows**, `course_lesson_media_references (lesson_id, media_asset_id,
+  media_asset_kind)` (`00199`, T-R10.7), written with the body, as `question_media_references` is for a
+  question. They go with their lesson, and a file they name stays. The delete check, the sweep, the
+  library and a student's reach read these rows and not the JSON.
+- **Deleting a class** takes its courses and leaves what its students finished. **Deleting a lesson**
+  takes its progress and keeps the assignment that delivered it, closed and without the link
+  (T-R10.8b). **Giving a test lesson another test** does the same to its assignment, and writes
+  `lesson_progress` for each student who had handed the old one in: the one case where a test lesson has
+  such a row. A course a class
+  has cannot be purged, nor can a file, a list or a test that a lesson uses.
+- **Deleting a user** who owns or made a course is refused by `courses_owner_id_fkey` or
+  `courses_created_by_fkey` (409, `referencedBy: owned_content`), and one who gave a class a course by
+  `course_classes_assigned_by_fkey` (`assignments`).
+- **Privileges.** `quizzivy_app` holds `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the first four, and
+  `SELECT` and `INSERT` on `lesson_progress`. `quizzivy_maintenance` holds `SELECT
+  (owner_id)` on `courses` and `word_lists` since `00200` (T-R10.8a), for the owner check of
+  anonymisation, and nothing else of either.
+- **The Downs** drop the tables and the column, and refuse nothing.
 
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 

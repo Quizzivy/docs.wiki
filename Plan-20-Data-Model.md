@@ -42,8 +42,8 @@
 - [35. Caller profile and preferences (T-R4.7)](Plan-20-Data-Model-Part-2#35-caller-profile-and-preferences-t-r47)
 - [36. Question level, skill and legacy choice compatibility (T-R4.15)](Plan-20-Data-Model-Part-2#36-question-level-skill-and-legacy-choice-compatibility-t-r415)
 - [37. Alt text for a question's image (T-R4.62a)](Plan-20-Data-Model-Part-2#37-alt-text-for-a-questions-image-t-r462a)
-- [38. Per-student overrides (T-R4.12)](Plan-20-Data-Model-Part-2#38-per-student-overrides-t-r412)
-- [39. Where a device last refreshed (T-R4.9)](Plan-20-Data-Model-Part-2#39-where-a-device-last-refreshed-t-r49)
+- [38. Per-student overrides (T-R4.12)](Plan-20-Data-Model-Part-3#38-per-student-overrides-t-r412)
+- [39. Where a device last refreshed (T-R4.9)](Plan-20-Data-Model-Part-3#39-where-a-device-last-refreshed-t-r49)
 - [40. Composed text (F-37)](Plan-20-Data-Model-Part-3#40-composed-text-f-37)
 - [41. When and where a class meets (T-R4.18)](Plan-20-Data-Model-Part-3#41-when-and-where-a-class-meets-t-r418)
 - [42. The legacy role goes (T-R4.49, T-R3.1)](Plan-20-Data-Model-Part-3#42-the-legacy-role-goes-t-r449-t-r31)
@@ -63,9 +63,9 @@
 - [56. Photo objects of anonymised accounts (T-R5.16, D-050)](Plan-20-Data-Model-Part-3#56-photo-objects-of-anonymised-accounts-t-r516-d-050)
 - [57. Usage limits, link expiry and over-limit import rows (CR-002, D-060, v0.12.2)](Plan-20-Data-Model-Part-3#57-usage-limits-link-expiry-and-over-limit-import-rows-cr-002-d-060-v0122)
 - [58. Question types, "choose N" and word limits (T-R6.1a)](Plan-20-Data-Model-Part-3#58-question-types-choose-n-and-word-limits-t-r61a)
-- [59. Rubrics, matching and band grades (T-R6.1b)](Plan-20-Data-Model-Part-3#59-rubrics-matching-and-band-grades-t-r61b)
-- [60. Media in question prose (T-R6.2b, DG-109, D-064)](Plan-20-Data-Model-Part-3#60-media-in-question-prose-t-r62b-dg-109-d-064)
-- [61. Consultation requests (T-R11.6, D18, D-71)](Plan-20-Data-Model-Part-3#61-consultation-requests-t-r116-d18-d-71)
+- [59. Rubrics, matching and band grades (T-R6.1b)](Plan-20-Data-Model-Part-4#59-rubrics-matching-and-band-grades-t-r61b)
+- [60. Media in question prose (T-R6.2b, DG-109, D-064)](Plan-20-Data-Model-Part-4#60-media-in-question-prose-t-r62b-dg-109-d-064)
+- [61. Consultation requests (T-R11.6, D18, D-71)](Plan-20-Data-Model-Part-4#61-consultation-requests-t-r116-d18-d-71)
 - [62. Question sets, content shares and co-editing provenance (T-R7.1)](Plan-20-Data-Model-Part-4#62-question-sets-content-shares-and-co-editing-provenance-t-r71)
 - [63. Messaging (T-R7.9, T-R7.12, D17)](Plan-20-Data-Model-Part-4#63-messaging-t-r79-t-r712-d17)
 - [64. Notification switches and email (T-R7.9, T-R7.13, T-R7.14)](Plan-20-Data-Model-Part-4#64-notification-switches-and-email-t-r79-t-r713-t-r714)
@@ -76,6 +76,9 @@
 - [69. Colleague threads (T-F2.2, D-86)](Plan-20-Data-Model-Part-4#69-colleague-threads-t-f22-d-86)
 - [70. Gradebook category and weight (T-R9.1, D-87)](Plan-20-Data-Model-Part-4#70-gradebook-category-and-weight-t-r91-d-87)
 - [71. Previews of pictures sent in messages (DG-234, D-88)](Plan-20-Data-Model-Part-4#71-previews-of-pictures-sent-in-messages-dg-234-d-88)
+- [72. Vocabulary and flashcards (T-R10.1, D-89)](Plan-20-Data-Model-Part-4#72-vocabulary-and-flashcards-t-r101-d-89)
+- [73. Video as a media kind (T-R10.2, D-90)](Plan-20-Data-Model-Part-4#73-video-as-a-media-kind-t-r102-d-90)
+- [74. Courses (T-R10.3, D-91 to D-93)](Plan-20-Data-Model-Part-4#74-courses-t-r103-d-91-to-d-93)
 
 
 ---
