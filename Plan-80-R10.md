@@ -1606,8 +1606,11 @@ T-R10.22's notes). The R10 row of 70 §2 is marked shipped by the release PR, so
 
 ## Release checklist
 
-- [ ] Every task is ticked on `work/redesign-r10`. `develop` is merged into it, and verification
+- [x] Every task is ticked on `work/redesign-r10`. `develop` is merged into it, and verification
       is re-run after that merge.
+
+      `develop` held nothing the work branches lacked, so T-R10.21's pass on api 6eb2d382 ran on the
+      tree that went into `develop` (api#180, web#258, docs#81).
 - [x] Every CI step runs locally, in order, judged by exit code (70 §8.1):
       - `make lint`, `make gen-check`
       - `make test-api` (after `docker compose up -d db minio`), and goose up/down/up
@@ -1623,7 +1626,10 @@ T-R10.22's notes). The R10 row of 70 §2 is marked shipped by the release PR, so
       `TestText…` imports) and the e2e tier's two fixture-lifecycle tests need CI's third store, and
       pass there (run 50431873125). `pnpm e2e:live` ran on GitHub (run 50432531151: 36 passed, one
       flaky, web#253). The design-deck check left web's CI in web 4be1985f, so it is not run.
-- [ ] The perf job is green on the release commit, and its capture is committed.
+- [x] The perf job is green on the release commit, and its capture is committed.
+
+      Run 50774560262 on api `main` a68c1adf ("Query review at volume" green, 2026-12-21). Its
+      EXPLAIN capture is kept as that run's artifact, as `perf.yml` does since R9, not committed.
 - [x] The five canaries pass, and their files are untouched against `develop`. The two new lock
       race tests pass.
 - [x] Security: the isolation suite (with the shared-course paths) passes; E2E 9 passes with its
@@ -1639,9 +1645,12 @@ T-R10.22's notes). The R10 row of 70 §2 is marked shipped by the release PR, so
       a dump of production (21 MB, at 00182) and migrated as `quizzivy_migrate`: 00183–00205 all
       ran, about 135 ms in all, the slowest 00183 at 13.75 ms. No constraint was left unvalidated
       and no index invalid. The container and the dump were removed.
-- [ ] The deploy window is outside exam windows (query production assignments). The API and the
+- [x] The deploy window is outside exam windows (query production assignments). The API and the
       worker run the same binary.
-- [ ] Deploy and smoke:
+
+      2026-12-21 15:54 +07: no assignment open, no live attempt, none closing within 7 days. After
+      the deploy both containers ran `quizzivy-api:a68c1adf`.
+- [x] Deploy and smoke:
       - Thuong's go, then `release/0.17.0` → `main`
       - deploy the API (the release command migrates), then Pages
       - smoke `/healthz`, `/livez`, and sign-in as each role
@@ -1651,13 +1660,27 @@ T-R10.22's notes). The R10 row of 70 §2 is marked shipped by the release PR, so
       - upload an MP4 just under 95 MiB through `api.quizzivy.com`, so Cloudflare's body limit
         and the raised deadlines are exercised on the real path, then delete it
       - back-merge to `develop`, and tag `v0.17.0`
-- [ ] Release notes, vi first:
+
+      2026-12-21, on Thuong's "Release v0.17.0": sdk#68, api#181, web#259, docs#82, tags and
+      back-merges (sdk#69, api#182, web#260, docs#83). Migrations at 00205, `/healthz` and `/livez`
+      200, every host on 0.17.0 (build 268f6d2f), SDK `latest` 0.17.0. Smoke in Thuong's own
+      signed-in sessions, class "[Thử] Lịch R8 v0.15.0": a word list and a course "[Thử] Smoke
+      v0.17.0" with a video lesson (`lesson.mp4` uploaded through the API) and a flashcards lesson,
+      published and assigned; the student played the video from R2, finished both lessons and
+      reviewed the cards; the teacher saw 2 of 2 lessons and 1 of 3 words known. The reading and
+      test lessons were not made in the smoke (both run in the live E2E). The upload near 95 MiB was
+      skipped at Thuong's choice: the browser tool takes files up to 10 MB and this machine has no
+      ffmpeg.
+- [x] Release notes, vi first:
       - Vocabulary and flashcards, with how the review intervals work
       - courses and lessons, and how units open
       - video uploads (MP4, up to 95 MB and 30 minutes, not converted)
       - test lessons appear under Assignments and in Grading, not in the Gradebook
       - sharing word lists and courses, and what a course share lets a colleague do
       - the daily practice reminder, and how to turn it off
+
+      Written vi first, then English, and handed to Thuong on 2026-12-21 (the product keeps no
+      release-notes page).
 - [x] T-R10.20's docs are in the release.
 
 ## Open items
