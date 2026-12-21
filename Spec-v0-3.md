@@ -23,10 +23,10 @@
 
 ## About this document
 
-**Version:** 0.128 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Version:** 0.129 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
 
-**Changes pending (R10, v0.17.0)**
+**Changes since v0.128**
 
 R10, Learn ([`docs/plan/80-r10.md`](Plan-80-R10)): word lists and flashcards, courses and lessons, and video as a media kind.
 

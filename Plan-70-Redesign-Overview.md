@@ -65,7 +65,7 @@ As built (D4, T-D4.30 to T-D4.33; spec v0.99): with `ANTHROPIC_API_KEY` unset ev
 | R8 | v0.15.0 | Schedule: sessions, calendar, attendance, terms | [`78-r8.md`](Plan-78-R8) |
 | F2 | v0.15.x (asked for 2026-11-23, the owner, after he could not write to some students) | Messaging: any teacher or admin writes to any enabled student, students still write first only to their own teachers and reply in any thread, and staff write to each other (one-to-one, with files). Additive contract, one migration; after v0.15.0, before R9 | [`77g-f2-messaging.md`](Plan-77g-F2-Messaging) |
 | R9 | v0.16.0 | Insights: gradebook, reports, student grades | [`79-r9.md`](Plan-79-R9) |
-| R10 | v0.17.0 | Learn: vocabulary and flashcards, courses and lessons | [`80-r10.md`](Plan-80-R10) |
+| R10 | v0.17.0 (shipped 2026-12-21) | Learn: vocabulary and flashcards, courses and lessons | [`80-r10.md`](Plan-80-R10) |
 | R11 | v1.0.0 | Landing, leads, and v1.0 hardening | [`81-r11.md`](Plan-81-R11) |
 
 D4's release task (T-D4.18) set the titles of [`75-r5.md`](Plan-75-R5) to [`80-r10.md`](Plan-80-R10), and the versions they

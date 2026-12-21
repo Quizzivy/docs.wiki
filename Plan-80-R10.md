@@ -1557,7 +1557,7 @@ since Quizzivy/sdk#66:
       - the high-risk paragraph adds that anything inserting a media reference on a word or a
         lesson must call `media.LockForVersionUse` first, naming the two new race tests
       - a note that `StartOrResume` consults the lesson gate only for course-lesson assignments
-- [ ] [`20-data-model.md`](Plan-20-Data-Model) is complete for R10, with its deviations. [`30-risks.md`](Plan-30-Risks) gains the
+- [x] [`20-data-model.md`](Plan-20-Data-Model) is complete for R10, with its deviations. [`30-risks.md`](Plan-30-Risks) gains the
       lesson-gate risk and its tests. [`40-open-items.md`](Plan-40-Open-Items) holds this file's open items. The R10 row
       in 70 §2 is marked shipped at release.
 - [x] Every PR that changed behaviour earlier in the release already changed its own lines; this
@@ -1658,7 +1658,7 @@ T-R10.22's notes). The R10 row of 70 §2 is marked shipped by the release PR, so
       - test lessons appear under Assignments and in Grading, not in the Gradebook
       - sharing word lists and courses, and what a course share lets a colleague do
       - the daily practice reminder, and how to turn it off
-- [ ] T-R10.20's docs are in the release.
+- [x] T-R10.20's docs are in the release.
 
 ## Open items
 
