@@ -122,6 +122,7 @@ To run the app, start with the README of `Quizzivy/api`, then that of
 - [79 R9: Insights (v0.16.0)](Plan-79-R9)
 - [80 R10: Learn (v0.17.0)](Plan-80-R10)
 - [81 R11: Landing, leads, v1.0 (v1.0.0)](Plan-81-R11)
+- [82 After v1.0: pilot, owner's view, operations](Plan-82-After-V1)
 
 **Setup and operations**
 
