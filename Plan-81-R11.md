@@ -986,34 +986,41 @@ Rewritten on 2026-12-24 for what v1.0.0 is. Against v0.17.0 in production it cha
 contract, adds no migration and needs no new setting on the server: the API gains its tests, the
 `Retry-After` that is rounded up and Vietnamese wording; the web gains the rest.
 
-- [ ] Every task is ticked on `work/redesign-r11`, which goes into `develop` in api, web and docs.
+- [x] Every task is ticked on `work/redesign-r11`, which goes into `develop` in api, web and docs.
       `develop` holds nothing the work branches lack, or they are verified again after it is merged.
-- [ ] CI is green on each release pull request: **CI result** in api and web, and the docs' own.
-- [ ] By hand on the release commit, because no pull request runs them: the Slow tail
-      (`pnpm e2e:slow`) and the perf job ("Query review at volume").
-- [ ] The five canaries pass, and their files are untouched against v0.17.0.
-- [ ] Security: the isolation suite and the escalation tests pass; E2E 9 passes with its key list
+      (Quizzivy/docs#86 has the list; Quizzivy/api#202, web#305 and docs#100.)
+- [x] CI is green on each release pull request: **CI result** in api and web, and the docs' own.
+      (Quizzivy/api#203 and web#306.)
+- [x] By hand on the release's code, because no pull request runs them: the Slow tail
+      (`pnpm e2e:slow`, web run 51534098373) and the perf job ("Query review at volume", api run
+      51534573254).
+- [x] The five canaries pass, and their files are untouched against v0.17.0.
+- [x] Security: the isolation suite and the escalation tests pass; E2E 9 passes with its key list
       unchanged; `theOpenThirteen` is as in v0.17.0, and `public_responses.golden` names those thirteen.
-- [ ] SDK: `api/sdk-version` and the web's `@quizzivy/sdk` stay at 0.17.0, so there is no sdk release.
-- [ ] Before the deploy, read only:
+- [x] SDK: `api/sdk-version` and the web's `@quizzivy/sdk` stay at 0.17.0, so there is no sdk release.
+- [x] Before the deploy, read only (2026-12-24, 14:19 to 14:22):
       - no assignment is open and no attempt is running (outside class hours)
       - `RETENTION_SWEEP_ENABLED` is `true` in the box's configuration and last night's sweep applied:
         without it, D18's twelve months for consultation requests never end
       - the web's variables `VITE_ORG_NAME`, `VITE_ORG_FRONT_DESK_PHONE`, `VITE_ORG_FRONT_DESK_HOURS`,
         `VITE_ORG_EMAIL` and `VITE_ORG_ADDRESS` still hold the centre's details
       - Organization settings name who receives consultation requests
-- [ ] Deploy, on Thuong's word: `release/1.0.0` → `main` in api, then in web. The web's own "Read the
+- [x] Deploy, on Thuong's word: `release/1.0.0` → `main` in api, then in web. The web's own "Read the
       sites back" step proves each host serves the new build, the app's hosts are kept out of search,
-      and the Landing has its page and its share picture.
-- [ ] Smoke:
+      and the Landing has its page and its share picture. (2026-12-24: api `28e1b020`, web `18c8b01c`.
+      The web needed two re-runs and no change: a unit test passed its 5 s limit on `main`,
+      Quizzivy/web#307, and the read-back asked while Cloudflare was still switching, Quizzivy/web#308.)
+- [x] Smoke, read only:
       - `/healthz` and `/livez`; the preflights of R-07 ([`30-risks.md`](Plan-30-Risks))
-      - Thuong signs in on `portal.` and `my.`; one student screen, one teacher screen and one Admin
-        screen of the ones the sweep changed
-      - sign out in one tab, and the other tab of that host signs out (Quizzivy/web#4)
+      - on `portal.` and `my.`, in the sessions Thuong was already signed in to: the teacher's
+        dashboard, Grading and a class; Admin's Overview and Consultation requests; the student's Home,
+        Classes, Tuần này and Grades at 375 px, none wider than the screen
       - `quizzivy.com`, `/privacy` and `/status`; opening the Landing asks the API for nothing
+- [ ] Smoke that signs Thuong out or writes to production, so it waits for his word:
+      - sign out in one tab, and the other tab of that host signs out (Quizzivy/web#4); then sign in
       - one consultation request sent and found in the Admin's list and in the email, then deleted
-- [ ] Back-merge into `develop`, and tag `v1.0.0` in api, web and docs.
-- [ ] Release notes, vi first: Quizzivy 1.0; the wording that changed ("phát hành", "Nhật ký hoạt
+- [x] Back-merge into `develop`, and tag `v1.0.0` in api, web and docs.
+- [x] Release notes, vi first: Quizzivy 1.0; the wording that changed ("phát hành", "Nhật ký hoạt
       động"); signing out signs out every tab; screens that fit a phone better; what was measured for
       speed and accessibility; the eight changes of T-R11.16 to T-R11.23, the grading keys first, because a
       digit now means the score everywhere; what comes next (the pilot).
