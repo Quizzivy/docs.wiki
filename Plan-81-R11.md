@@ -1016,9 +1016,13 @@ contract, adds no migration and needs no new setting on the server: the API gain
         dashboard, Grading and a class; Admin's Overview and Consultation requests; the student's Home,
         Classes, Tuần này and Grades at 375 px, none wider than the screen
       - `quizzivy.com`, `/privacy` and `/status`; opening the Landing asks the API for nothing
-- [ ] Smoke that signs Thuong out or writes to production, so it waits for his word:
-      - sign out in one tab, and the other tab of that host signs out (Quizzivy/web#4); then sign in
-      - one consultation request sent and found in the Admin's list and in the email, then deleted
+- [x] Smoke that signs Thuong out or writes to production, on his word of 2026-12-24:
+      - signed out in one `portal.` tab: the other said so after 0.1 s and stood at the sign-in page
+        after 0.5 s (Quizzivy/web#4); an inside page then asks to sign in, and `my.` stayed signed in
+      - one consultation request sent from `quizzivy.com`: in the Admin's list with every answer, both
+        emails delivered within seconds, then deleted, which the activity log holds
+- [x] Sign in on v1.0.0: Thuong signed in to `portal.` with Google on 2026-12-24 and came back to the page
+      that had asked for it. Signing in with a password was not tried on this version.
 - [x] Back-merge into `develop`, and tag `v1.0.0` in api, web and docs.
 - [x] Release notes, vi first: Quizzivy 1.0; the wording that changed ("phát hành", "Nhật ký hoạt
       động"); signing out signs out every tab; screens that fit a phone better; what was measured for
