@@ -335,7 +335,6 @@ Durations are wall-clock in this container, with other gates sometimes running.
 
 | Gate | rc | Duration | Notes |
 | --- | --- | --- | --- |
-| `node scripts/check-design-deck.mjs` | 0 | under 1 s | |
 | goose up/down/up | 0 | 1 s | a first attempt failed rc 2 before the database was migrated |
 | `pnpm lint` | 0 | 173 s | |
 | `pnpm typecheck` | 0 | 28 s | |

@@ -1,8 +1,8 @@
-_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-14-Testing-and-Definition-of-Done) · [Next](Spec-16-Delivery-Phases)_
+_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-14-Testing-and-Definition-of-Done) · [Next](Spec-16-How-It-Was-Delivered)_
 
-## 15. Assumed API surface
+## 15. API surface
 
-Base `VITE_API_BASE_URL`, JSON, `Authorization: Bearer <access>`.
+Base `VITE_API_BASE_URL`, JSON, `Authorization: Bearer <access>`. The contract, `api/openapi.yaml` in `Quizzivy/sdk`, is the authority on every shape, permission and limit; this list says what each operation is for and what it refuses. A line may hold several operations of one path.
 
 ```
 # public (unauthenticated — rate-limited, §6.5)
@@ -16,6 +16,11 @@ GET    /public/organization             -> {name, shortName, website, contactEma
                                           everyone, Cache-Control public 300 s, 120/min and 2,000/h per IP
 GET    /public/organization/logo        ?variant=light|dark&v=<sha256> -> the logo bytes, nosniff, a PNG attachment; 404
                                           when there is none; 300/min per IP
+POST   /public/leads                    the landing site's form (R11, §9.1): {fullName, phone, interests ⊆ ielts|toeic|
+                                          communication|kids|business, courseFor self|child|company, callTime any|morning|
+                                          afternoon|evening, locale, consent: true, privacyNoticeVersion, website?} → 202
+                                          {received: true}, always the same; at most 4 KiB; 3/min and 10/h per IP;
+                                          `website` is the field no person sees
 POST   /join/preview                    {joinCode} → {classId, className, teacherName, schedule, room}, exactly
                                           these five keys (R8); schedule is ClassSchedule {slots, label} or null
                                           and room derived, read only for a usable code (§6.5)
@@ -98,7 +103,8 @@ GET    /teacher/summary?audience=      → TeacherSummary {liveAssignments,answe
 GET    /teacher/tests?include=shared&status=&tag=&q=&page=&limit=
                                         include=shared adds the live tests shared with the caller, each with its
                                           access; without it the caller's own tests, an Admin's too
-POST   /teacher/tests | GET /:id | PATCH /:id
+POST   /teacher/tests | GET /:id | PATCH /:id | DELETE /:id
+                                        DELETE takes an archived test nothing references (content.tests.write; the owner's);
                                         every Test carries access (owner | edit | use; scope.all reads as owner),
                                           owner and sharedWith (0 for a reader who is neither its owner nor
                                           scope.all); 403 SHARE_READ_ONLY for a Can-use write, SHARE_OWNER_ONLY for
@@ -121,6 +127,13 @@ GET    /teacher/tests/:id/versions      → the versions, newest first: {version
 GET    /teacher/tests/:id/versions/:version/diff?against=previous|draft|<n>
                                         → {from, to, changes}; reads only, 400 for the version itself, 404 for a missing
                                           version or another teacher's test, 422 when a group cannot be read back
+POST   /teacher/tests/:id/versions/:version/current {expectedUpdatedAt} → Test: this version is the one new
+                                          assignments take (content.tests.publish)
+POST   /teacher/tests/:id/versions/:version/draft {expectedUpdatedAt} → Test: the draft becomes a copy of this version
+                                          (content.tests.write)
+DELETE /teacher/tests/:id/versions/:version  the owner's, when nothing uses it (content.tests.publish)
+GET    /teacher/tests/:id/preview?version=  → the paper a student would receive, from a published version and never the
+                                          draft; 409 TEST_NOT_PUBLISHED without one
 POST   /teacher/tests/:id/duplicate
 POST   /teacher/tests/:id/questions/move  {expectedUpdatedAt, questionId, to: {sectionId, groupId|null, index},
                                           expectedGroupRevisions: [{groupId, revision}]} (one or two, once each,
@@ -147,7 +160,7 @@ POST   /teacher/tests/:id/questions/move  {expectedUpdatedAt, questionId, to: {s
 GET    /teacher/questions?setId=&type=&tag=&tagMatch=any|all&level=&skill=&hasAudio=&q=&page=&limit=
                                         setId lists a set the caller reads, in set order, with its facets (R7;
                                           content.questions.write)
-POST   /teacher/questions?forTestId= | PATCH /:id?setId= | DELETE /:id
+POST   /teacher/questions?forTestId= | GET /:id | PATCH /:id?setId= | DELETE /:id
                                         forTestId puts the question in the owner's bank of a test the caller may
                                           edit; setId edits in a set's context, forking as editTestQuestion does;
                                           PATCH takes expectedUpdatedAt (R7) and answers 409 STALE_WRITE naming the
@@ -159,6 +172,20 @@ POST   /teacher/questions?forTestId= | PATCH /:id?setId= | DELETE /:id
                                         options[].id and blanks[].id: sent with an id the question holds, the row is
                                         updated in place; sent without one, or with a foreign id, it is created; not
                                         sent, it is deleted. A create ignores the ids it is sent
+POST   /teacher/questions/:id/duplicate?forTestId= → 201 the copy, a new bank question no test references yet; with
+                                          forTestId in the bank of that test's owner
+POST   /teacher/questions/tags          {questionIds (1-200), tags (1-20)} → {updated}: adds the tags and removes none;
+                                          a question that has them all is not counted
+GET    /teacher/question-groups?q=&status=active|archived|all&tag=&page=&limit=   (workspace.teacher) → the bank's groups
+                                          (§7.3), without members' keys or transcripts
+POST   /teacher/question-groups         {bundle, ownerSectionId?, expectedTestUpdatedAt?} → 201: a group of the bank, or of a
+                                          draft's section. A bank group's writes need content.questions.write and a
+                                          section's content.tests.write; the other key alone is 403
+GET    /teacher/question-groups/:id | PUT | DELETE   the whole group at once; a write names the revision it read (and a
+                                          section's group the test's updatedAt), else 409 STALE_WRITE; a bank group is
+                                          deleted only once archived
+POST   /teacher/question-groups/:id/copy → an independent copy, with fresh ids, in the bank or a draft's section
+PATCH  /teacher/question-groups/:id/archive {archived, expectedRevision}   a bank group only
 POST   /teacher/media?defaultMaxPlays=  multipart → MediaAsset (validates mime, size, duration, quota)
 GET    /teacher/media?kind=&unused=&q=&page=&limit=   rows, totalBytes, facets and usage (library, held and pending bytes) against the quota
 PATCH  /teacher/media/:id               {displayName?, defaultMaxPlays?} → the library row
@@ -167,7 +194,8 @@ POST   /teacher/media/:id/replace       multipart → {asset, repointed: {questi
 DELETE /teacher/media/:id               409 if referenced by a published version; 409 MEDIA_IN_USE_ELSEWHERE {count} when
                                           another teacher's content uses it, naming none of it (R7); 200 → {id, bytes,
                                           url, usedIn, deleteAt}
-GET    /teacher/assignments?status=&classId=&classId=&q=&page=&limit= | POST | GET /:id | PATCH /:id
+GET    /teacher/assignments?status=&classId=&classId=&q=&page=&limit= | POST | GET /:id | PATCH /:id | DELETE /:id
+                                        DELETE takes a draft, or a closed one nobody started;
                                         rows carry questionCount; classId repeats (any of them)
                                         PATCH 409 ASSIGNMENT_LOCKED while the assignment is open and the
                                         body changes testVersionId, durationMinutes or maxAttempts;
@@ -181,6 +209,9 @@ GET    /teacher/assignments?status=&classId=&classId=&q=&page=&limit= | POST | G
                                         gradebook {category test|homework, weight 0-100} (R9): omitted,
                                         test, 10 on a POST and the stored values on a PATCH; never locked
 POST   /teacher/assignments/:id/extend  {minutes,notify?} → Assignment; 409 ASSIGNMENT_CLOSED when closed
+POST   /teacher/assignments/:id/reopen  {closesAt, reason} → Assignment; 409 ASSIGNMENT_NOT_CLOSED while it is open
+GET    /teacher/assignments/:id/answers?questionId=   (teaching.grading) → one question's answers from every attempt
+                                          handed in, with its place on the paper and the ids of those graded by hand
 POST   /teacher/assignments/:id/duplicate {classIds} → 201 Assignment, a draft (gradebook copied); 409 TEST_NOT_PUBLISHED
 GET    /teacher/assignments/:id/item-analysis → {handedIn, items:[{questionId,number,type,promptExcerpt,
                                           answered,correctRate|null}]}, hardest first
@@ -194,6 +225,10 @@ DELETE /teacher/assignments/:id/student-overrides/:studentId
 GET    /teacher/assignments/:id/attempts  → rows incl. integrity + audio summary and activeSeconds (F1); a row carries extendedTo
                                           when the student's own override closes later than the assignment's
                                           effective close, and not otherwise
+GET    /teacher/attempts?status=&flagged=&pendingGrading=&page=&limit=   (teaching.grading or
+                                          teaching.attempts.intervene) → attempts across the caller's assignments
+POST   /teacher/attempts/:id/flag       {flagged, reason?} → Attempt; audited; 409 ATTEMPT_VOIDED
+PATCH  /teacher/attempts/:id/note       {note (≤ 2000)|null}: for the staff who grade, never on an /app/* answer
 POST   /teacher/attempts/:id/extend     {minutes,reason}; a flexible attempt is then moved through
                                           each window scheduled ahead, and answered so (§13.9)
 POST   /teacher/attempts/:id/reset      {reason}
@@ -235,7 +270,8 @@ PATCH  /teacher/classes/:id             {name, description, scheduleLabel, room,
 DELETE /teacher/classes/:id             archived only, else 409 RESOURCE_NOT_ARCHIVED;
                                           409 RESOURCE_REFERENCED {referencedBy}, attendance for a class
                                           with a mark (R8); its series and sessions go with it
-POST   /teacher/classes/:id/members | DELETE /teacher/classes/:id/members/:userId
+GET    /teacher/classes/:id/members?q=&page=&limit=   (people.students.read) → members with joinedVia and joinedAt
+POST   /teacher/classes/:id/members     {userId} | DELETE /teacher/classes/:id/members/:userId
 GET    /teacher/classes/:id/join-code   → {code, hint, legacy, expiresAt, maxUses, usesCount}
                                           Cache-Control no-store; code null for one sealed under a key
                                           the server no longer holds; legacy always false (R5);
@@ -629,10 +665,20 @@ GET    /admin/overview                  (workspace.admin) → {organizationName,
                                           attention, recentChanges|null, storage|null}: people and dailyActive need
                                           people.users.manage, classes scope.all, recentChanges system.audit.read, storage
                                           system.settings.write; attention rows with a count of zero are left out
-GET    /admin/summary                   (workspace.admin) → {mustChangePassword|null}: null without people.users.manage
+GET    /admin/summary                   (workspace.admin) → {mustChangePassword|null, newLeads|null}: null without
+                                          people.users.manage and system.leads
 GET    /admin/usage                     (system.settings.write) → {seats, teachers, storage, media, imports, email, database,
                                           attemptsKept, aiCredits|null, warnAtPercent}: each limit resolved as §5.6 says,
                                           null where there is none
+
+# admin: consultation requests (system.leads, Admin only; R11, §9.1)
+GET    /admin/leads?status=new|contacted|closed&q=&page=&limit=   → the requests, newest first; q matches the name without
+                                          case or accents, or the number by its digits
+GET    /admin/leads/:id                 → Lead
+PATCH  /admin/leads/:id                 {status?, note? (≤ 1000)|null} → Lead; a new status records who and when. Audited as
+                                          lead.updated: the status before and after and whether the note changed, never
+                                          the note, the name or the number
+DELETE /admin/leads/:id                 → 204, for good; audited as lead.deleted, without the person
 
 # admin: AI credits (ai.credits.manage)
 GET    /admin/ai/credits                → {month, pool, daysToGo, onPace, withinPool, allowances, active, idle,
@@ -686,6 +732,9 @@ GET    /app/attempts/:id                → Attempt + questions + serverTime + a
 PATCH  /app/attempts/:id/answers        {sessionId,answers:[...],events:[...],activeMs?} → {savedAt, serverTime, deadlineAt}
 POST   /app/attempts/:id/events         standalone flush (sendBeacon path); takes activeMs? as a save does (F1)
 POST   /app/attempts/:id/audio-play     {questionId,sessionId?} → {plays, maxPlays}; 409 SESSION_SUPERSEDED | ATTEMPT_CLOSED | DEADLINE_PASSED
+POST   /app/attempts/:id/group-audio-play {recordingId, playId, sessionId} → the count of a recording a group shares
+                                          (§11.5); a playId sent again counts once, and for another recording is 409
+                                          PLAY_ID_CONFLICT; else as audio-play
 POST   /app/attempts/:id/submit         idempotent; 409 if already closed; 409 DEADLINE_NOT_REACHED
                                           {deadlineAt} for timer_expired more than 5 s early
 GET    /app/attempts/:id/result         → Attempt + review policy + sections + questions,
@@ -792,7 +841,7 @@ The teacher's lists return `{ items, page, pageSize, total }` with the list's ow
 
 ---
 
-_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-14-Testing-and-Definition-of-Done) · [Next](Spec-16-Delivery-Phases)_
+_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-14-Testing-and-Definition-of-Done) · [Next](Spec-16-How-It-Was-Delivered)_
 
 
 ---

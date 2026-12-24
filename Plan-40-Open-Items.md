@@ -11,11 +11,55 @@ Four decisions were already taken during planning and are recorded in
 [`00-overview.md`](Plan-00-Overview) rather than here: deployment topology, version snapshot shape,
 audio probe implementation, and build order.
 
-Phase R (the redesign) records its eighteen decisions in
-[`70-redesign-overview.md`](Plan-70-Redesign-Overview) §1 and its design questions in [`docs/design/gaps.md`](Design-Gaps);
-questions that come up during a release go into that release's plan file under
-"Open items" and move here at the release's docs task (R4's are O-R4.1 to O-R4.23, R5's
-O-R5.1 to O-R5.13, R6's O-R6.1 to O-R6.10, R7's O-R7.1 to O-R7.20, R8's O-R8.1 to O-R8.11, F2's O-F2.1 to O-F2.3, R9's O-R9.1 to O-R9.4, R10's O-R10.1 to O-R10.4, below).
+Phase R (the redesign) records its decisions in [`70-redesign-overview.md`](Plan-70-Redesign-Overview) §1 and its design
+questions in [`docs/design/gaps.md`](Design-Gaps); the questions that came up during a release moved here at that
+release's docs task.
+
+---
+
+## State at v1.0 (2026-12-24)
+
+Every item below was read against the code for T-R11.14. Where an entry's own text is older than
+this table, the table is current. A task named here is in [82-after-v1.md](Plan-82-After-V1).
+
+**Waiting for Thuong, with a task that carries it**
+
+| Item | The question | Where it goes |
+|---|---|---|
+| O-R4.1 | A listening file over five minutes | T-V11.8 (Quizzivy/api#187). WAV stays out: nobody has asked |
+| O-R4.12 | Signing in without an email address | T-V11.11 (Quizzivy/api#189) |
+| O-R7.5, O-R8.3 | Assistants in a class | T-V12.8 (Quizzivy/api#201); v1.0 hides the role (70 §2 rule 9) |
+| O-R7.12 | Whether erasing a person also frees their suppressed address | T-V11.13 (Quizzivy/api#190) |
+| O-R8.1 | Excused absences | T-V12.3 (Quizzivy/api#195) |
+| O-29 | Answers that arrive after the deadline | T-V11.2 (Quizzivy/web#268) |
+| O-R11.1, O-R11.3 | The legal review of the privacy notice, and a notice for learners' accounts | T-V11.10 (Quizzivy/infra#47) |
+| O-R11.2, O-R11.7 | Quotes, and the centre's own photo, on the Landing | T-V11.7 (Quizzivy/web#271) |
+| O-R11.4 | The Landing's contact details from the Admin settings | T-V11.6 (Quizzivy/web#270) |
+| O-24 (D-07), O-R5.1, O-R7.1 | How large the import and the email budget must be | figures from the pilot, T-V11.1 (Quizzivy/infra#46) |
+
+**Drawn by the deck and not in v1.0.** D1 says that everything drawn is built, so each of these is an
+exception to it that only Thuong can grant. They are listed for that, and none has a task.
+
+| Item | What is missing |
+|---|---|
+| O-R4.13 | Importing questions into the bank from a file |
+| O-R4.14 | The import's saved profiles, Word template, audio slot, Move / Split / Merge, "Create another test from this file", "Delete import" |
+| O-R7.3 | Telling an Admin that a person's email address no longer takes mail |
+
+**Built as the default, and still Thuong's to change:** O-04 to O-09, O-26, O-R4.4, O-R4.5, O-R4.7,
+O-R4.20, O-R4.21, O-R4.23, O-R5.6, O-R5.8, O-R6.1, O-R6.5, O-R6.7 to O-R6.9, O-R7.4, O-R7.6, O-R7.10,
+O-R7.14 to O-R7.18, O-R7.20, O-R8.2, O-R8.4, O-R8.5, O-R8.7, O-R8.8, O-F2.2, O-F2.3, O-R10.1 to
+O-R10.4, O-R11.5. None stops v1.0.
+
+**For the design team, built from the nearest parts meanwhile:** O-R5.3, O-R6.2 to O-R6.4, O-R6.6,
+O-R7.7, O-R8.6, O-R8.10, O-F2.1.
+
+**Wording to put right in the contract, no behaviour:** O-R5.13 (`JoinCode.legacy`, always false),
+O-R7.11, O-R8.9. They ride with the next change to `api/openapi.yaml` in those places.
+
+**Decided or closed:** O-10 to O-15, O-17, O-20, O-23, O-25, O-27, O-28, O-30, O-R4.2, O-R4.3, O-R4.6,
+O-R4.8 to O-R4.11, O-R4.15 to O-R4.19, O-R4.22, O-R5.2, O-R5.4, O-R5.5, O-R5.7, O-R5.9 to O-R5.12,
+O-R6.10, O-R7.2, O-R7.8, O-R7.9, O-R7.13, O-R7.19, O-R8.11, O-R9.1 to O-R9.4, O-R11.6.
 
 ---
 
@@ -26,8 +70,8 @@ O-R5.1 to O-R5.13, R6's O-R6.1 to O-R6.10, R7's O-R7.1 to O-R7.20, R8's O-R8.1 t
 **Resolved:** production serves the SPA on `my.quizzivy.com` (students) and
 `portal.quizzivy.com` (teachers and admins) since the owner's decision of
 2026-11-13 (spec §5.8, web#51; `app.quizzivy.com` before that) and the API on
-`api.quizzivy.com` ([`docs/setup/dns.md`](Setup-DNS), [`docs/setup/deploy.md`](Setup-Deploy)). The apex is kept for R11's
-Landing (D10). The text below is the question as it was asked.
+`api.quizzivy.com` ([`docs/setup/dns.md`](Setup-DNS), [`docs/setup/deploy.md`](Setup-Deploy)). `quizzivy.com` is the landing
+site (R11, D10), and `www` answers 301 to it. The text below is the question as it was asked.
 
 **Default:** `app.quizzivy.com` for the SPA, `api.quizzivy.com` for the API, as
 already written throughout the plan. See [`docs/setup/dns.md`](Setup-DNS).
@@ -129,7 +173,7 @@ the realistic threat (R-02), and a use cap is the mitigation that costs nothing
 and needs no new state machine, which is precisely what §17.2 declines to build.
 
 40 is chosen as roughly double a class, so a legitimate cohort never hits it.
-Adjust to taste; the admin can override per code.
+Adjust to taste; the teacher sets another number per code, 1 to 1,000 (O-R4.11).
 
 ---
 
@@ -296,6 +340,9 @@ image has none, and hosting one means a separate privileged Machine. The steps
 are in [`docs/setup/word-import-worker.md`](Setup-Word-Import-Worker) § Production. `deployment_test.go` keeps
 the processing switch and the worker process together, and on the previous host
 the deploy preflight refused the switch as a secret.
+
+**On the VPS** the worker is a container of its own beside the API, and the import's settings are in
+Quizzivy/infra (`vps/compose.yaml`, `vps/app.env`). D-07 is the one part still open.
 
 ---
 
@@ -487,8 +534,8 @@ this answer before the duration cap moves (spec §11.1).
 **Default:** not built in R4 (DG-109). The editor has no Image or Audio button
 and refuses a pasted or dropped file. Building it needs a contract change,
 asset references in the publish snapshot and in media replace and delete,
-signed URLs in the student payload, and a rule for limiting inline audio. It is
-built in R6, whose track runs through those areas, once Thuong confirms.
+signed URLs in the student payload, and a rule for limiting inline audio.
+**Built in R6** (D-064, O-R6.10).
 
 ---
 
@@ -532,7 +579,7 @@ redraws the screen is followed.
 **Default:** none has a model (DG-111, DG-113). "Students can pause" is not
 built in R4 (D4 builds it as `allowPause`: T-D4.13, DG-183) and the two
 existing playback switches stay; "Matching" and the "Include “Not given”"
-switch arrive in R6 with their question types.
+switch arrive in R6 with their question types. **All three are built.**
 
 ---
 
@@ -568,7 +615,7 @@ the deck asks for "Username or email".
 XLSX, `.quizzivy`, a tag for every question, "Skip questions that already
 exist") and `POST /teacher/questions/import` go to R5 after T-R5.13 brings
 XLSX, or R6 after T-R6.3 so the importer knows every type. Otherwise Thuong
-records a D1 exception in 70 and a DG entry.
+records a D1 exception in 70 and a DG entry. **Not built in either; v1.0 ships without it.**
 
 ---
 
@@ -578,7 +625,7 @@ template and the audio slot, "Create another test from this file", "Delete
 import", "Process again" after a cancel, Move / Split / Merge and the
 processing history. Their backend and UI go to R6 beside T-R6.13 or to R11's
 reconciliation, or Thuong lists them as an approved post-1.0 exception in 70 §2.
-[`18-word-import-ux.md`](Plan-18-Word-Import-UX) §12 has the kept and gated table.
+[`18-word-import-ux.md`](Plan-18-Word-Import-UX) §12 has the kept and gated table. **None is built; v1.0 ships without them.**
 
 ---
 
@@ -615,12 +662,13 @@ their own rows (DG-53, T-R4.54); everything stays reachable by id and, from R5,
 in the Admin console. An Admin who opens another teacher's draft by id cannot
 add a question to it, because a draft accepts only its owner's questions.
 Thuong may prefer an "All teachers" filter, which is a deck change.
+**Decided 2026-12-16** with O-R5.5: "Own data only".
 
 ---
 
 ### O-R4.18 — Student activity · R5
 **Default:** "Not signed in", a true "Last active" and the password's "Last
-changed" line wait for R5's activity tracking (DG-54).
+changed" line wait for R5's activity tracking (DG-54). **Built in R5.**
 
 ---
 
@@ -666,7 +714,9 @@ the seven days to 2026-10-19, with a `livez` control search matching across the 
 ### O-R4.23 — A student can read their attempt's flag through the API · R5
 **Default:** unchanged. `attempt.integrity.flagged` is in the student's attempt and result payloads
 since v0.9.0 and carries a teacher's manual flag too. The student screens never show it. R5
-decides whether the student payload drops it.
+decides whether the student payload drops it. **R5 did not take it up, and v1.0 still sends it.** What
+it tells a student who reads the network traffic is that the attempt was flagged, by the count they
+were shown or by the teacher's hand; never the teacher's note.
 
 ---
 
@@ -771,6 +821,11 @@ zero on a real installation. Not a gate for v0.12.0.
 ---
 
 ### O-R5.9 — A retention-only database role for the nightly workflow · R5 (T-R5.17a), any release
+**Since the move to the VPS** the sweep is no workflow: a timer on the box runs it in a container of
+its own, and the role's connection string is in the box's configuration, not in GitHub
+(Quizzivy/infra, `docs/vps.md`). The two paths a second role would have narrowed are gone, so the
+follow-up below is closed. What follows is the decision as it was taken.
+
 **Default:** one operator role, `quizzivy_maintenance`, as T-R5.17a specified, made unable to take an
 account over (D-042, 2026-10-15). The GitHub environment secret `MAINTENANCE_DATABASE_URL` is that role,
 which every `cmd/maintenance` command uses. QC took a disabled Admin over with it (QC-RS-4), so 00139 carries
@@ -925,7 +980,7 @@ them; the owner adds. DG-90 is asked.
 
 ### O-R7.5 — Class staff in Messages · when class staff ships (D14, DG-04)
 **Default:** a class's staff in R7 is its teacher. When assistants attach per class, they join
-channel posting and direct-message eligibility.
+channel posting and direct-message eligibility (T-V12.8).
 
 ### O-R7.6 — Auditing message activity · Thuong
 **Default (built):** no audit row for posts, reads or attachment uploads, because ids alone would
@@ -977,7 +1032,8 @@ anonymisation should delete it, which needs a grant for the maintenance role and
 **Default (built):** `AdminUserDetail.ownedContent` and `USER_OWNS_CONTENT`'s details have no
 `questionSets` count, though the server's guard counts a live set: a role change away from the
 teacher workspace is refused for an account that owns one, even an empty one, and the refusal can
-list every count as 0. **Open:** a contract change adding `questionSets` to both (not filed yet).
+list every count as 0. **Built since:** the contract counts question sets, word lists and courses in
+both.
 
 ### O-R7.14 — Question-set grants to colleagues who cannot write questions · access table
 **Default (built):** a set grant reaches anyone whose role opens the teacher workspace, but every
@@ -1046,7 +1102,7 @@ separately in the session popover. A holiday calendar needs a design row first.
 
 ### O-R8.3 — Assistants taking attendance · when class staff ships (D14, DG-04)
 **Default (built):** the Assistant role holds `teaching.attendance`, but has no class until class
-staff ships, so teachers and admins take attendance.
+staff ships, so teachers and admins take attendance (T-V12.8).
 
 ### O-R8.4 — A class's time zone · any release
 **Default (built):** a series keeps the zone of the teacher who created it, and a class has no zone of
@@ -1093,10 +1149,11 @@ draws 18px, and the status chips are `Badge dot`, whose dot takes the ink colour
 each under DG-92 or DG-93. **Open:** whether the design system gains each, or the deck is redrawn.
 
 ### O-R8.11 — A deadlock in the seat and teacher-limit path · Quizzivy/api#89
-**Open:** CI met `40P01` once in `TestEveryWayToTakeASeatOrATeacherPlaceStopsAtTheLimit`
-(identity, `limits_guard_db_test.go`) on api#88, whose diff cannot reach identity; it passed on a
-rerun. It may be a real lock-order bug between the ways to take a seat or a teacher place.
-**Default:** R8 ships without a change there; api#89 is investigated in its own PR.
+**Closed 2026-11-24.** CI met `40P01` in `TestEveryWayToTakeASeatOrATeacherPlaceStopsAtTheLimit`
+(identity, `limits_guard_db_test.go`) on api#88, whose diff cannot reach identity. It was a test's
+fixture and not the product: the fixture and those of two other packages took the same locks in
+opposite orders. Quizzivy/api#104 takes them all or none, and `TestTheGuardWorldNeverDeadlocksWithAFixtureThatHoldsWhatItWants`
+holds it. No lock-order cycle was found in the product's own paths.
 
 ## Phase F — F2's open items (v0.15.x)
 
@@ -1173,6 +1230,64 @@ change to the leak tests.
 ### O-R10.4 — Levels as ranges
 **Default (built):** a word list and a course have one level or none. The deck's course cards show
 "B1–B2", which its own dialogs cannot enter.
+
+## Phase R — R11's open items (v1.0.0)
+
+R11's questions, [`81-r11.md`](Plan-81-R11)'s "Open items", moved here by T-R11.14. Most were met when the Landing was
+built, ahead of v1.0, in November 2026.
+
+### O-R11.1 — Legal review of the privacy notice · T-V11.10
+Still open: no review has happened. The notice
+that was built (2026-11-15) is the drawn one (Quizzivy/web#77): it names consent under Law
+No. 91/2025/QH15, in force since 2026-01-01 and read in law firms' summaries, not in the text,
+where [`81-r11.md`](Plan-81-R11) named Decree 13/2023/ND-CP; it says requests are kept on Quizzivy's server in
+Ho Chi Minh City, with encrypted backups at Cloudflare and email through Resend, where [`81-r11.md`](Plan-81-R11)
+listed the previous host and database, Cloudflare and Resend; and it promises no time to answer
+a request. Its version is `2026-11`, the only value the contract accepts, in effect from 2026-11-15
+(`PRIVACY_NOTICE` in `web/src/features/landing/site.ts`). Whether the backups and the email, handled abroad, need a
+cross-border transfer dossier, and the final wording, are Thuong's call with whoever advises the
+centre. A changed notice is a new version: a new value in the contract's `PrivacyNoticeVersion`
+and in `PRIVACY_NOTICE`.
+
+### O-R11.2 — Testimonials · T-V11.7
+No quote ships without the person's recorded consent. Default: the
+section is hidden until Thuong supplies consented quotes.
+
+### O-R11.3 — A privacy notice for learner accounts · T-V11.10
+D18 covers leads. Accounts, attempts and
+integrity events have their own story (NFR-P04, P05). Default: `/privacy` covers the site and the
+form; a notice for accounts is on the post-1.0 list.
+
+### O-R11.4 — Contact details on the Landing come from the build · T-V11.6
+Editing them in Organization
+settings does not change the Landing until the next build. Default: accept; a static file
+regenerated on save is a post-1.0 option that still keeps the Landing off the API. The
+Landing's phone is R1's front-desk phone (`VITE_ORG_FRONT_DESK_PHONE`); a separate sales number
+would be one more `VITE_ORG_*` value. Default: the front-desk phone.
+
+### O-R11.5 — Lead deletion depends on the sweep's switch · any release
+D18's 12-month deletion runs in R5's
+`retention-sweep`, whose scheduled runs apply only while `RETENTION_SWEEP_ENABLED` is `true`
+(D16). Pausing the sweep also pauses lead deletion. Default: keep D16's single switch, and the
+release checklist verifies it is `true`. Running the lead step regardless of the switch would
+change D16 and is Thuong's call.
+
+### O-R11.6 — The Landing's 200 KB cap · decided 2026-11-15, built
+**Decided 2026-11-15: "Project riêng".** In the one-build
+shape [`81-r11.md`](Plan-81-R11) decided, opening the Landing downloaded 326 KiB of JavaScript, gzip, in 58
+files: 275 KiB is what every page of the build loads first, the app's entry graph (the
+Vietnamese strings are 77 KiB of that). The locale split of T-R11.12a would have taken about
+77 KiB off and left it over the cap; a tiny entry that picks the app or the site by host would
+have met it and broken the `router-chunks` canary, which holds the splash and the system pages
+in the entry. The owner chose a build output and a Pages project of its own. As built the
+Landing's first load is 146 KiB, and `tests/integration/landing-bundle.test.ts` fails a build
+that goes over 200 KB or that pulls the app in.
+
+### O-R11.7 — The photo at the top · T-V11.7
+The built page uses the drawing's stock photo (StockSnap,
+CC0) and unDraw's illustrations, recorded in `web/src/features/landing/assets/CREDITS.md`. The
+centre's own photo takes the photo's place once there is one, with that person's agreement
+(the Landing's question Q3).
 
 ---
 

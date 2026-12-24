@@ -115,6 +115,7 @@ staging, and no check on iPhone.
 | T-V12.5 (Quizzivy/infra#49) | API and web: a second step at sign-in for staff | P2 | L | Thuong |
 | T-V12.6 (Quizzivy/web#276) | Practise the questions I got wrong | P2 | M | Thuong |
 | T-V12.7 (Quizzivy/api#197) | Smaller pictures for phones, and media the browser may keep | P3 | M | Claude |
+| T-V12.8 (Quizzivy/api#201) | An assistant in a class: class staff | P2 | L | Thuong |
 
 ### Running the service
 
@@ -138,6 +139,18 @@ staging, and no check on iPhone.
 | T-DEC.1 (Quizzivy/docs#89) | More than one centre: decide how before anyone builds it | P3 | S to decide | Thuong |
 | T-DEC.2 (Quizzivy/docs#90) | Tuition: a ledger of what is due and paid, without taking payments | P3 | L | Thuong |
 | T-DEC.3 (Quizzivy/docs#91) | Homework that is not a test: hand in a photo, a file or a recording | P3 | L | Thuong |
+
+## What the reading for v1.0 added (2026-12-24)
+
+T-R11.14 read every open item against the code ([40-open-items.md](Plan-40-Open-Items), "State at
+v1.0"). It added one task, T-V12.8: the Assistant role exists and no class can have one, because the
+design never drew it (70 §2 rule 9). It also found three things the deck draws that v1.0 does not have
+and that no task asks for, listed there for the owner: importing questions into the bank from a file,
+the import's saved profiles and its other gated controls, and telling an Admin that an address no
+longer takes mail.
+
+The sweep of every screen (T-R11.15) left seven issues that are not part of v1.0: Quizzivy/web#284 to
+Quizzivy/web#289 and Quizzivy/sdk#70.
 
 ## For the owner to answer first
 

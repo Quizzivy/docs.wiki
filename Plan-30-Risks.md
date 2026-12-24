@@ -1,10 +1,16 @@
 # 30 — Risk register
 
-Twelve risks. Each: what goes wrong, how likely, blast radius, the cheapest
+Fourteen risks. Each: what goes wrong, how likely, blast radius, the cheapest
 mitigation, and the phase it first bites.
 
-Likelihood and radius are judged for **this** project — one teacher, ~50
-students, one developer — not for a product with a support rota.
+Likelihood and radius were judged for **this** project as it was planned, one teacher,
+~50 students, one developer, and not for a product with a support rota. v1.0 is one
+centre with several teachers, and still one developer.
+
+**State at v1.0 (2026-12-24).** Every mitigation below is built, and what is left is each
+entry's residual. Three of them wait for the pilot with a real class ([`82-after-v1.md`](Plan-82-After-V1),
+T-V11.1): a real iPhone (R-03, T-V11.3), what a student typed offline past the deadline
+(R-01, T-V11.2), and real recordings through the duration probe (R-08).
 
 | # | Risk | Likelihood | Radius | First bites |
 |---|---|---|---|---|
@@ -20,6 +26,8 @@ students, one developer — not for a product with a support rota.
 | R-10 | Single-developer scope creep | High | Moderate | all |
 | R-11 | Client clock skew corrupts the timer | Medium | Moderate | Phase 3 |
 | R-12 | Beacon flush unauthenticated or dropped | Medium | Minor | Phase 3 |
+| R-13 | Argon2id exhausts the machine's memory when a class signs in together | High if unfixed | Severe | Phase 1 |
+| R-14 | The lesson gate locks a student out, or lets one in early | Low | Severe | R10 |
 
 Phase R, the redesign, adds programme risks PR-1 … PR-10 in
 [`70-redesign-overview.md`](Plan-70-Redesign-Overview) §9, which records each mitigation as it lands (R2:
@@ -281,7 +289,10 @@ promise in `client.ts`, with `client.refresh.test.ts` asserting five concurrent
 
 **Residual.** Two browser tabs racing on separate JS contexts can still collide.
 Rare, self-corrects on the next login, and the alternative (a cross-tab lock via
-`BroadcastChannel`) is not worth it at this scale.
+`BroadcastChannel`) is not worth it at this scale. Since v0.13.5 each web host has a cookie of its
+own, so a student's tab and a staff tab never meet; only two tabs of one host can. The landing site
+has no session and refreshes nothing. A sign-out tells the host's other tabs (Quizzivy/web#4), so
+they leave together and none of them asks for a refresh with a token that has gone.
 
 **Residual added by T-R4.9 (2026-10-10).** Signing out a device, or every other device,
 moves the caller's session epoch, so the access token of every tab the caller has open
@@ -328,8 +339,8 @@ minutes with no error anyone can see. Or CORS is loosened to `*` during
 debugging and credentials stop working — or worse, keep working.
 
 **Why it is plausible.** `SameSite=Lax` is subtle: it permits same-*site* cross-
-*origin* requests, which is exactly the `app.quizzivy.com` → `api.quizzivy.com`
-case, but a reader who conflates site with origin will "fix" it to
+*origin* requests, which is exactly the `my.quizzivy.com` and `portal.quizzivy.com` →
+`api.quizzivy.com` case, but a reader who conflates site with origin will "fix" it to
 `SameSite=None`. A `127.0.0.1` vs `localhost` split in local dev makes requests
 genuinely cross-site and produces a bug that vanishes in staging.
 
@@ -345,6 +356,12 @@ local dev to `localhost` on both ports.
 **Residual.** A future move to a genuinely cross-site host would break this.
 That is why the topology is recorded as an architecture decision rather than a
 deployment note.
+
+**Asked of production on 2026-12-24** (v0.17.0), with a preflight for `POST /auth/refresh` from each
+origin: `https://my.quizzivy.com` and `https://portal.quizzivy.com` are each allowed by name, with
+credentials. `https://quizzivy.com`, `https://www.quizzivy.com`, `http://my.quizzivy.com` and the
+retired `https://app.quizzivy.com` get no allow header. The landing site's origin is allowed on
+`POST /public/leads`, without credentials. The same requests are part of v1.0.0's release check.
 
 ---
 
@@ -483,6 +500,9 @@ context. Bounded at 4, thirty logins finish in ~1.8s with a 256 MiB ceiling;
 unbounded they peak near 2 GiB. `hashbound_test.go` measures RSS and fails if
 the bound stops holding.
 
+**Since the move to the VPS (2026-11-12)** the API's container has 768 MB and the bound
+is unchanged (NFR-S01, NFR-A08).
+
 **Not taken:** raising the instance to 1 GB (+$2.51/month). It would work, but
 the bound is needed anyway — without it the ceiling just moves, and the DoS
 shape is unchanged.
@@ -513,7 +533,7 @@ append-only event access, so the weaker credential buys no extra authority.
 **Residual.** `sendBeacon` is best-effort by design and a killed process may
 still lose the last batch. §10.1 calls it best-effort; not worth more.
 
-## R-13 — The lesson gate locks a student out, or lets one in early
+## R-14 — The lesson gate locks a student out, or lets one in early
 
 **What goes wrong.** A course's test lesson is an ordinary assignment with a window that opens when
 the class gets the course ([`80-r10.md`](Plan-80-R10)), so only the lesson gate holds the order. If the gate is

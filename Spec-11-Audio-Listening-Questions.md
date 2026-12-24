@@ -2,9 +2,9 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 
 ## 11. Audio / listening questions
 
-### 11.1 Admin: upload and attach
+### 11.1 Upload and attach
 
-- In the question editor, an audio question has: file upload, transcript textarea (admin-authored, optional), and the `AudioPolicy` controls (`maxPlays` default 2, `allowSeek` default **false**, `showTranscriptAfterSubmit` default true, `allowPause` default **true**).
+- In the question editor, an audio question has: file upload, transcript textarea (written by the teacher, optional), and the `AudioPolicy` controls (`maxPlays` default 2, `allowSeek` default **false**, `showTranscriptAfterSubmit` default true, `allowPause` default **true**).
 - `allowPause` is "Students can pause" (T-D4.13, DG-183). It is a rule a student is meant to read, not a key, and it applies to a question's audio and to a group's recording alike. A create that leaves it out stores true. **An update that leaves it out keeps the stored value**, for a question by its id, for a member question of a group by its id in the bundle and for a recording by its id; an audio policy that is new in the request (the question had none, or an image) and a recording under a new id are creates and read true. The rule exists because `updateQuestion` and `updateQuestionGroup` replace the whole object, and a tab loaded before this release, or a recovery draft saved on the device, sends none. Publish freezes the value in both snapshots; restoring a version as a draft, duplicating a test and copying a group carry it; the teacher's preview, the student's paper and the teacher's review read it. A question or version from before the control reads true.
 - Accepted: `audio/mpeg` (.mp3) and `audio/mp4` / `audio/aac` (.m4a). **Reject everything else** with a plain message. These two cover every current browser without transcoding; supporting `.ogg`/`.wav`/`.webm` means either transcoding or a Safari support matrix, and neither is worth it in v1.
 - Limits: audio 50 MB and 5 minutes; an image (PNG, JPEG or WebP) 10 MB (DG-63). Validate **server-side** by sniffing magic bytes and probing duration — never trust the `Content-Type` header or the file extension. The file is streamed to disk, never held in memory, and an image's size in pixels is read from its header.
@@ -70,7 +70,7 @@ The obvious client-side counter resets on reload, which makes the limit meaningl
 - Playback is **optimistic**: a failed event POST does not block the audio. A student who goes offline to farm replays will show a gap in the event log, which is exactly what the integrity timeline is for. Blocking playback on a network round-trip would punish bad wifi far more often than it would catch anyone.
 - On submit, the server rejects nothing based on play count. Over-limit plays are reported to the teacher, not enforced retroactively.
 
-### 11.5 Word milestone shared recordings (approved, not yet enabled)
+### 11.5 Shared recordings
 
 D-03 extends the existing audio contract to a recording shared by a group. All
 child questions consume the same configured play allowance. Navigating between
@@ -82,13 +82,11 @@ group recording binding; the asset ID alone is insufficient.
 Freeze that binding and its audio policy in the published version, and keep its
 counter scoped to the attempt. Preserve synchronous gesture playback, optimistic
 accounting, retry deduplication, teacher reporting and transcript visibility rules
-from §11.3–11.4. The future shared player must use this scope consistently in
-navigation, event writes and state reconciliation. Its API, relational references,
-concurrency tests and student-payload tests must precede enabling shared audio.
-Existing per-question audio remains a separately supported historical contract.
+from §11.3–11.4. The shared player uses this scope in navigation, event writes and
+state reconciliation. A question's own audio keeps its own counter (§11.4).
 
-W-09c adds a separate shared-play endpoint with `recordingId`, current `sessionId`
-and a stable per-gesture `playId`. It follows the existing autosave writable-session
+A shared play has its own endpoint, `POST /app/attempts/:id/group-audio-play`
+(W-09c), with `recordingId`, current `sessionId` and a stable per-gesture `playId`. It follows the existing autosave writable-session
 checks and verifies the recording's material binding belongs to the attempt's
 version before writing. Retrying the same gesture/recording returns its current
 counter; reusing the gesture ID for another recording is a conflict. The counter,

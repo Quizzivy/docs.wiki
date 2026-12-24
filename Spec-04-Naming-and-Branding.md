@@ -4,7 +4,9 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 
 Display name **Quizzivy**, sentence case. Package `quizzivy-web`; Go module `quizzivy`. DB `quizzivy`, schema `app` (not `public`, §13.2). R2 bucket `quizzivy-media`. The literal string appears once, in `.env`; everything else reads `config.appName`.
 
-The organisation's own details are build-time config: `VITE_ORG_NAME`, `VITE_ORG_FRONT_DESK_PHONE` and `VITE_ORG_FRONT_DESK_HOURS` (`web/src/lib/config.ts`). An unset value hides what would show it, such as the front-desk row on `/forgot-password`. From R5 the admin's organisation settings take precedence, and these values stay as the fallback.
+The addresses are `quizzivy.com` (the landing site), `my.quizzivy.com` (students), `portal.quizzivy.com` (staff) and `api.quizzivy.com`; `www.quizzivy.com` leads to the first.
+
+The organisation's own details are build-time config: `VITE_ORG_NAME`, `VITE_ORG_FRONT_DESK_PHONE` and `VITE_ORG_FRONT_DESK_HOURS`, and for the landing site also `VITE_ORG_EMAIL`, `VITE_ORG_ADDRESS` and `VITE_ORG_ADDRESS_EN`. An unset value hides what would show it, such as the front-desk row on `/forgot-password`. In the app the Admin's organization settings (§5.6) take precedence and these values are the fallback. The landing site reads the build values alone, so a change in System settings does not reach it until they are changed too and the site is built again ([`docs/plan/82-after-v1.md`](Plan-82-After-V1), T-V11.6).
 
 ---
 

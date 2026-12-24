@@ -1,5 +1,20 @@
 # Phase 5 — Hardening
 
+> **Superseded, 2026-12-24.** This phase was never run as one. Phase R took its tasks, each into the
+> release where it cost least, and v1.0.0 closes the last of them. The list stays as the record of what
+> was asked for.
+>
+> | Task | Where it went |
+> |---|---|
+> | T-5.1 `auto_submit` | R3, in the engine it rebuilt ([`73-r3.md`](Plan-73-R3)); flexible papers, where it never applies, are F1's |
+> | T-5.2 Rate limits and the leak review | R11, T-R11.10 |
+> | T-5.3 Accessibility | R11, T-R11.11 |
+> | T-5.4 Budgets | R11, T-R11.12b |
+> | T-5.5 Queries at volume | R9, T-R9.10 and T-R9.11 |
+> | T-5.6 Mobile at 360px | Every release compared its screens at five widths, 360 among them; T-R11.15 opened every route of every console at 360. A real iPhone is still to come (T-V11.3) |
+> | T-5.7 Empty, loading and error states | Each release drew them (DG-83); T-R11.15 opened every route loading, failing and empty |
+> | T-5.8 Language and release | R11, T-R11.13 for the Vietnamese and T-R11.14 for the documents |
+
 **Deliverable (§16):** perf budgets, a11y pass, empty/error audit, mobile QA at
 360px, rate-limit verification, query review.
 
@@ -37,6 +52,9 @@ T-5.1 is the one feature task, deferred out of Phase 3.
 ---
 
 ### T-5.2 — Verify rate limits and re-run the leak review
+
+**Done in R11** as T-R11.10 (Quizzivy/api#198). The task below is kept as written, for the record.
+
 **Depends on:** T-1.7, T-1.8
 **Touches:** `server/internal/ratelimit/`, `web/tests/e2e/`
 **Size:** M
@@ -58,6 +76,9 @@ T-5.1 is the one feature task, deferred out of Phase 3.
 ---
 
 ### T-5.3 — Accessibility pass
+
+**Done in R11** as T-R11.11 (Quizzivy/web#263). The task below is kept as written, for the record.
+
 **Depends on:** T-4.11
 **Touches:** `web/src/`
 **Size:** L
@@ -81,6 +102,9 @@ T-5.1 is the one feature task, deferred out of Phase 3.
 ---
 
 ### T-5.4 — Performance budgets and bundle verification
+
+**Done in R11** as T-R11.12b (Quizzivy/web#277). The task below is kept as written, for the record.
+
 **Depends on:** T-4.11
 **Touches:** `web/`, CI
 **Size:** M
@@ -168,6 +192,9 @@ sizes, file names and list of budgets.
 ---
 
 ### T-5.8 — Language review and release
+
+**The language half is done in R11** as T-R11.13 (Quizzivy/web#265). The release half is T-R11.14.
+
 **Depends on:** T-5.7, T-5.6, T-5.5, T-5.4, T-5.2
 **Touches:** `web/src/lib/i18n/`, `docs/`
 **Size:** M
@@ -192,6 +219,12 @@ sizes, file names and list of budgets.
 Carried from §16's P1 list and confirmed here: presigned direct-to-R2 upload,
 CSV import for students and questions, password self-signup with email
 verification, dark mode, per-student time accommodations, per-question analytics.
+
+> **As of v1.0:** dark mode (R1), time accommodations and the analysis per question (R4), and the
+> import of users from CSV or Excel (R5) are in the product. Of the list below, a deleted file's
+> object is removed after seven days (F-68, v0.11.11) and the audit log has its screen (R5). Left:
+> direct uploads, self-signup with a password, questions from a CSV (word lists have one, R10) and
+> ranked full-text search. None has a task in [`82-after-v1.md`](Plan-82-After-V1), because nobody has asked for one.
 
 Added to that list by this plan:
 

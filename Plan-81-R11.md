@@ -13,6 +13,11 @@ Admin consultation pages are not drawn and are built from deck parts (DG-06, DG-
 Branch `work/redesign-r11` is cut from `develop`. External steps (Cloudflare, Google console) are
 Thuong's, as in T-R0.8.
 
+> **What it became.** The Landing is a site of its own with no session, so the apex is no second origin
+> of the app: there is no hint cookie, no second Google redirect URI, and class links stay on
+> `my.quizzivy.com`. "Built ahead of v1.0" below has the decisions. The deliverable, the exit criteria
+> and the tasks are kept as they were planned, and the release checklist at the end is the current one.
+
 **Deliverable:** the Landing at `https://quizzivy.com/` in Vietnamese and English, light and
 dark, with join by code and a consultation form; the apex as a second app origin (credentialed
 CORS, a session hint cookie, a second Google redirect URI); join links and QR codes on the apex;
@@ -189,6 +194,38 @@ infrastructure (T-R11.2) is prepared in parallel and switched on at release. The
 - **`/status` is a real page.** The deck's footer links "Status" to the maintenance frame (DG-100).
   `/status` reads `GET /public/status` (R1) when visited, and says "All systems normal", shows the
   scheduled window, or shows R1's maintenance content.
+
+---
+
+## What is left for v1.0 (2026-12-23)
+
+The Landing, the form, the notice, the status page and the Admin's list shipped in v0.13.9 and
+v0.13.10, and T-R11.1, T-R11.3 and T-R11.5 are not built, by the decisions below. The epic is
+Quizzivy/docs#86. Left when the work started again:
+
+| Task | Issue |
+|---|---|
+| T-R11.10 | Quizzivy/api#185 |
+| T-R11.11 | Quizzivy/web#263 |
+| T-R11.12b | Quizzivy/web#262 |
+| T-R11.2's leftovers: the share picture, `noindex` on the app's hosts, reading the sites after a deploy | Quizzivy/web#264 |
+| A second tab after a sign-out | Quizzivy/web#4 |
+| T-R11.13 | Quizzivy/web#265 |
+| T-R11.15: the v1.0 sweep; the Landing's comparison was made when it was built | Quizzivy/web#266 |
+| T-R11.14 | Quizzivy/docs#85 |
+| T-R11.16 to T-R11.23: eight changes from the design review, added on 2026-12-24 | Quizzivy/web#293 to Quizzivy/web#300 |
+
+T-R11.2's leftovers were built in Quizzivy/web#277: `og:image` (`share.png`, from
+`docs/design/landing/share.html` in the web repository), `X-Robots-Tag: noindex` on `my.` and
+`portal.`, and the step "Read the sites back" in the web's `deploy.yml`, which stands in for
+`verify-deployment.mjs`.
+
+**A second tab after a sign-out** (Quizzivy/web#4). The owner chose the mechanism on 2026-12-23: a
+sign-out in one tab signs out the browser's other tabs of that host, by a `BroadcastChannel`
+message (spec §5.2). A paper open in the other tab closes too. It saves 1.5 seconds after each
+answer, so what was typed in that last moment is all that can be lost. A teacher's form left
+unsaved in the other tab goes too: its draft on the computer was already removed by the sign-out,
+and the text on the screen was lost at the next sign-in.
 
 ---
 
@@ -611,21 +648,21 @@ leak review, in the API's pull request).
 **Touches:** `server/tests/ratelimit_flow_test.go` (new, build tag `e2e`), `server/tests/harness_test.go`, `server/internal/platform/ratelimit/tests/limiter_test.go`, `server/internal/core/router/tests/public_routes_test.go`, [`docs/plan/50-nfr-registry.md`](Plan-50-NFR-Registry), [`docs/plan/15-phase-5.md`](Plan-15-Phase-5)
 **Size:** M
 **Done when:**
-- [ ] The suite reads `api/openapi.yaml` and walks every open operation and every operation in
+- [x] The suite reads `api/openapi.yaml` and walks every open operation and every operation in
       `RateLimits()`: the credential-minting ones (resets, bulk reset, user creation and import,
       the docs session) and the heavy reads (R9's gradebook export). From one client IP (sent in
       `CLIENT_IP_HEADER`, as production does), it drives each past each window and asserts 429,
       with `Retry-After` between 1 and the window, and admission again after the window (a fake
       clock).
-- [ ] Keyed limits:
+- [x] Keyed limits:
       - per join code across several IPs (`/join/preview`, Google join, the in-app join)
       - per email on login
       - R2's NAT budget: 30 students joining one class from one IP all succeed, while probing
         other codes from that IP is limited
-- [ ] An open operation missing from the registry fails the suite, beside the startup assertion.
-- [ ] The limiter's memory is bounded: 50,000 distinct IPs leave the LRU at its capacity (unit
+- [x] An open operation missing from the registry fails the suite, beside the startup assertion.
+- [x] The limiter's memory is bounded: 50,000 distinct IPs leave the LRU at its capacity (unit
       test).
-- [ ] The leak review of every public response body is recorded in the PR:
+- [x] The leak review of every public response body is recorded in the PR:
       - `/join/preview`: class name, teacher display name, schedule and room, never counts (R8)
       - the join failure modes cannot be told apart
       - login has one failure shape
@@ -633,7 +670,20 @@ leak review, in the API's pull request).
       - `/public/status` holds only the maintenance window
       - R5's set-password: a used, expired or unknown token look the same
       - `/public/leads` answers a constant 202
-- [ ] NFR-S05 and NFR-S06 flip to ✅. [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.2 as done in R11.
+- [x] NFR-S05 and NFR-S06 flip to ✅. [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.2 as done in R11.
+
+**As built** (Quizzivy/api#198, 2026-12-23).
+
+- The suite is `server/internal/core/router/tests/ratelimit_walk_test.go`, in the unit tier and not an
+  end-to-end file: the limiter sits before every handler, so no database is needed and every pull
+  request runs it. It walks the two registries, which other tests hold to the contract, and moves a
+  clock through `Deps.RateLimitClock`: 137 windows in about six seconds.
+- It found that `Retry-After` was rounded down, so a client that waited as long as it was told to was
+  refused once more, in 112 of them. It is rounded up.
+- The leak review is a file, `testdata/public_responses.golden`: every status, header and field of the
+  thirteen open operations. What each tells a stranger is in the pull request.
+- The five email and token buckets were already covered (`login_failures_test.go`,
+  `set_password_limits_test.go`).
 
 ---
 
@@ -642,7 +692,7 @@ leak review, in the API's pull request).
 **Touches:** `web/package.json` (dev dependency `@axe-core/playwright`; reason: an automated WCAG scan of built routes in CI; nothing ships to users), `web/tests/e2e/{a11y,keyboard}.spec.ts` (new), `web/src/**` (fixes), [`docs/plan/50-nfr-registry.md`](Plan-50-NFR-Registry), [`docs/plan/15-phase-5.md`](Plan-15-Phase-5)
 **Size:** L
 **Done when:**
-- [ ] `a11y.spec.ts` (stubbed, chromium) runs axe with the WCAG 2.2 A and AA rules and fails on
+- [x] `a11y.spec.ts` (stubbed, chromium) runs axe with the WCAG 2.2 A and AA rules and fails on
       serious or critical findings. Routes:
       - the Landing (vi and en, light and dark, 360 and 1280), `/privacy`, `/status`
       - `/login`, `/join/:code`, `/change-password`, and the 404, 403, error and maintenance pages
@@ -651,22 +701,43 @@ leak review, in the API's pull request).
       - `/teacher`, the wizard, `/teacher/grading`, the builder, `/teacher/gradebook`, a course
         and a word list
       - `/admin`, `/admin/users`, `/admin/roles`, `/admin/leads`
-- [ ] `keyboard.spec.ts` covers:
+- [x] `keyboard.spec.ts` covers:
       - a full attempt by keyboard: answers, the audio player, fill-in blanks, flag, review,
         submit
       - a flashcards session (Space, then 1–4)
       - the Landing's menu, tabs, FAQ and form
       - moving through the gradebook's cells with their tooltips on focus
-- [ ] A visible focus ring on every interactive element (R1's `--focus`, DG-30); icon-only buttons
+- [x] A visible focus ring on every interactive element (R1's `--focus`, DG-30); icon-only buttons
       labelled; decorative icons `aria-hidden`; colour never the only signal (bands, status chips,
       flags, bars).
-- [ ] Reduced motion is honoured by the marquee, the live dot, the flip card, smooth scrolling and
+- [x] Reduced motion is honoured by the marquee, the live dot, the flip card, smooth scrolling and
       the drawer.
-- [ ] Lighthouse accessibility of 95 or more, recorded in the PR (a manual run), on `/`, `/login`,
+- [x] Lighthouse accessibility of 95 or more, recorded in the PR (a manual run), on `/`, `/login`,
       `/join/:code`, `/app`, the engine, the result, `/teacher` and `/admin`.
-- [ ] Small fixes land in this task. Larger ones become issues, and any serious or critical finding
+- [x] Small fixes land in this task. Larger ones become issues, and any serious or critical finding
       blocks the release.
-- [ ] [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.3 as done in R11, and the NFR accessibility entries are updated.
+- [x] [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.3 as done in R11, and the NFR accessibility entries are updated.
+
+**As built** (Quizzivy/web#278 and the pull request after it, 2026-12-23).
+
+- The consoles' pages are scanned in `a11y.live.spec.ts`, over the development seed, and not
+  stubbed: the claim is about pages with a centre's data in them. `a11y.spec.ts` keeps the pages a
+  stranger opens, the engine, a result and the system pages. Every finding fails, whatever its
+  weight, in both themes. A student's pages, the front door and the engine are scanned at 390 and
+  1280.
+- What the scan found and was fixed: names that left out what the control shows (the title of a test
+  or a lesson, the account row, a unit's grip, a gradebook column, a shared card, EN and VI), a
+  session's time in the calendar at a contrast of 4.01, and page dots 12 px wide.
+- One rule is read with a judgement of our own, `label-content-name-mismatch`: a portrait's initials,
+  a shortcut's key caps and a figure such as "4 · 3/8" are not words anyone says to press a button
+  (`tests/e2e/support/axe.ts`).
+- `keyboard.spec.ts` never clicks, and `tabTo` fails on a stop that looks the same with the focus as
+  without it. The Landing has no tabs since it was built (above), so there are none to walk.
+- Reduced motion: no animation goes on for ever, on the Landing or on a page still loading.
+- Lighthouse 13.9.1, accessibility, phone view, 2026-12-23: 100 on the Landing, the notice,
+  `/login`, `/join/:code`, a student's home, Learn, Grades, the engine, a result, `/teacher` and
+  `/admin`.
+- Not covered by any of this: a person using a screen reader, and Safari (Quizzivy/web#269).
 
 ---
 
@@ -729,21 +800,34 @@ leak review, in the API's pull request).
 **Touches:** `web/tests/integration/bundle-budget.test.ts` (new), `web/bundle-budgets.json` (new), `web/tests/integration/router-chunks.test.ts`, `web/vite.config.ts` (only if a split is needed), [`docs/plan/50-nfr-registry.md`](Plan-50-NFR-Registry), [`docs/plan/15-phase-5.md`](Plan-15-Phase-5)
 **Size:** M
 **Done when:**
-- [ ] The test builds once, as `router-chunks.test.ts` does, and sums the gzip size of the entry
+- [x] The test builds once, as `router-chunks.test.ts` does, and sums the gzip size of the entry
       and the statically reachable chunks for each route: `/` (the Landing), `/login`,
       `/join/:code`, `/app`, the engine, the flashcards session, `/teacher`, the builder and
       `/admin`.
-- [ ] Budgets are the R11 measurement plus 10%, in `bundle-budgets.json`. The Landing is capped at
+- [x] Budgets are the R11 measurement plus 10%, in `bundle-budgets.json`. The Landing is capped at
       200 KB gzip whatever the measurement. A regression fails the build. Raising a budget is a
       reviewed diff of the file, with its reason.
-- [ ] The Landing preloads at most two font files (Be Vietnam Pro 400, latin and vietnamese
+- [x] The Landing preloads at most two font files (Be Vietnam Pro 400, latin and vietnamese
       subsets). R1's "no Google Fonts URL in `dist/`" test stays.
-- [ ] `router-chunks.test.ts` keeps its assertions: the anonymous graph has no console, rich-editor
+- [x] `router-chunks.test.ts` keeps its assertions: the anonymous graph has no console, rich-editor
       or `@dnd-kit` module; the student graph has no teacher or admin module; `@dnd-kit` is only in
       the builder and course-outline graphs.
-- [ ] The engine is measured once under a throttled mobile profile (Playwright over CDP: 4× CPU,
+- [x] The engine is measured once under a throttled mobile profile (Playwright over CDP: 4× CPU,
       "Fast 3G"). Time to interactive is recorded in the PR; it does not gate.
-- [ ] NFR-E05 and NFR-E06 flip to ✅. [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.4 as done in R11.
+- [x] NFR-E05 and NFR-E06 flip to ✅. [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.4 as done in R11.
+
+**As built** (Quizzivy/web#277, 2026-12-23).
+
+- `bundle-budgets.json` names the routes as the app has them since the two hosts: a student's home is
+  `/` on `my.`, and the engine `/attempts/:attemptId`. The Landing's line is checked by its own test,
+  since it is a build of its own.
+- Measured, gzip: the Landing 153 KB, `/login` 244, `/join/:code` 235, a student's home 310, the
+  engine 341, flashcards 303, `/teacher` 373, the builder 755, `/admin` 399.
+- The engine on a slow phone (a GitHub runner, CPU slowed four times, "Fast 3G", empty cache, API
+  stubbed, median of five): the first question on the screen after 5.5 s, an answer marked after 5.6 s.
+  Without slowing, 0.35 s.
+- `router-chunks.test.ts` is untouched; what the student's and the stranger's pages may not load is in
+  the new test.
 
 ---
 
@@ -752,185 +836,192 @@ leak review, in the API's pull request).
 **Touches:** `web/scripts/i18n-review-sheet.mjs` (new), `web/src/lib/i18n/locales/vi/*.json`, R5's and R7's vi email templates, the tests that pin changed strings, [`docs/plan/15-phase-5.md`](Plan-15-Phase-5)
 **Size:** M
 **Done when:**
-- [ ] The script exports every key as CSV (surface, key, vi, en, and the files that use it, from a
+- [x] The script exports every key as CSV (surface, key, vi, en, and the files that use it, from a
       scan). Cells are formula-escaped with the same rule as the product's exports.
-- [ ] A native speaker (Thuong, or someone he names) reviews the sheet. Priority:
+- [x] A native speaker (Thuong, or someone he names) reviews the sheet. Priority:
       - join, the integrity dialogs (D8's tone), the test intro and the result
       - the Landing, the consent text and the privacy notice
       - the email templates
       - flashcards and courses
       - the Admin console's permission labels
-- [ ] The changes land in one copy-only PR, with no behaviour. Tests that pin a changed vi string
+- [x] The changes land in one copy-only PR, with no behaviour. Tests that pin a changed vi string
       change in the same PR.
-- [ ] The glossary terms (DG-20) are used consistently. The priority screens are checked at 360 and
+- [x] The glossary terms (DG-20) are used consistently. The priority screens are checked at 360 and
       768 with the reviewed strings: nothing clips, and no label has a fixed width (DG-21).
-- [ ] vi and en have the same keys, and no user-facing string is English-only (the lint rule and
+- [x] vi and en have the same keys, and no user-facing string is English-only (the lint rule and
       the parity test).
-- [ ] [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.8's language half as done in R11.
+- [x] [`15-phase-5.md`](Plan-15-Phase-5) marks T-5.8's language half as done in R11.
+
+**As built** (2026-12-23). Claude read the 1,217 strings of the priority list and the API's 18
+Vietnamese email templates, and suggested changes; the owner, a native speaker, approved every one
+on Quizzivy/web#265. The rest of the sheet, about 5,400 strings of the student's other pages and of
+the teacher's and the Admin's, was not read one by one: only the wordings below were applied to it.
+
+- **In three PRs, not one.** Quizzivy/web#282: 48 strings of the test, the result, joining, signing
+  in and quizzivy.com. Quizzivy/web#283: 70 strings of flashcards, courses, the roles, two
+  notifications and the wordings below. Quizzivy/api#199: three email strings.
+- **One word for publishing:** "phát hành", never "xuất bản", in the app and in the server's error
+  messages.
+- **The audit log is "Nhật ký hoạt động".** "Nhật ký kiểm tra" read as the log of a test.
+- **One spelling:** the tone mark goes on the last vowel ("xoá", "khoá", "huỷ", "tuỳ", "hoá").
+- quizzivy.com now differs in seven strings from its drawings in
+  `docs/design/deck/proposals` of the web repository.
 
 ---
 
 ### T-R11.14 — Docs and the v1.0 reconciliation
 **Depends on:** every other R11 task
-**Touches:** [`docs/quizzivy-spec-v0.3.md`](Spec-v0-3) (§2, §4, §5, §6.5, §9, §12, §13, §15, §16; version bumped to 1.0 per §18), [`AGENTS.md`](Agent-Working-Rules), `README.md`, `docs/plan/{00-overview,15-phase-5,20-data-model,30-risks,40-open-items,50-nfr-registry,70-redesign-overview}.md`, `docs/setup/{dns,email}.md`
+**Touches:** [`docs/quizzivy-spec-v0.3.md`](Spec-v0-3), [`AGENTS.md`](Agent-Working-Rules), `README.md`, `docs/plan/{00-overview,15-phase-5,30-risks,40-open-items,50-nfr-registry,70-redesign-overview,81-r11,82-after-v1}.md`, `docs/team/{environment,verification}.md`
 **Size:** M
 **Done when:**
-- [ ] Spec:
-      - §2 and §4: the two origins, `VITE_LANDING_HOST`, `VITE_PUBLIC_ORIGIN` and the hint cookie
-      - §5: the hint is not an authentication signal
-      - §6.5: `/public/leads` and its limits
-      - §9: the Landing, `/privacy` and `/status`
-      - §12: the Landing's type scale and breakpoints
-      - §13 and §15: `leads` and its operations
-      - §16: the phases as shipped
-      - the version reads 1.0, and every "Availability: R<k>" line is resolved
-- [ ] AGENTS.md:
-      - the "Redesign in progress" note is removed
-      - the open-operation count becomes thirteen, with `submitLead` named (70 §4.2)
-      - the live E2E section names the `live-apex` suite, its second API on `:8081` and its
-        `.test` hosts (T-R11.2)
-      - the apex facts: the Landing makes no API call; the hint cookie never authorises; join
-        links go through `publicJoinUrl`
-      - the repository map gains `modules/leads` and `features/{landing,leads}`
-      - the locale surfaces are described
-- [ ] [`15-phase-5.md`](Plan-15-Phase-5) is marked superseded, with its disposition:
-      - T-5.1 lives in R3's engine
-      - T-5.2 → T-R11.10; T-5.3 → T-R11.11; T-5.4 → T-R11.12b
-      - T-5.5 → R9 (T-R9.10, T-R9.11)
-      - T-5.6 and T-5.7 were covered by every release's five-width comparison and DG-83 states,
-        and by T-R11.15's sweep
-      - T-5.8 → T-R11.13 and this task
-- [ ] [`30-risks.md`](Plan-30-Risks): R-06's residual names the two origins; R-07 records the re-run; PR-1…PR-10 get
-      their final state.
-- [ ] [`40-open-items.md`](Plan-40-Open-Items) is reconciled: every item is answered, deferred with a reason, or on the
-      post-1.0 list.
-- [ ] [`50-nfr-registry.md`](Plan-50-NFR-Registry) is reconciled. NFR-P04 now says personal data stays minimal and that
-      leads hold a phone number, with consent and 12-month retention.
-- [ ] [`70-redesign-overview.md`](Plan-70-Redesign-Overview) is checked against what R11 built, and any disagreement is corrected
-      there:
-      - §4.2's open-operation list names `submitLead` as the thirteenth
-      - §8.1's step list gains `pnpm e2e:live-apex` beside `pnpm e2e:live`
-      - class staff (D14): if DG-04 is still open, v1.0 ships with Assistant hidden from role
-        pickers and class staff on the post-1.0 list (§2 rule 9, §10), and [`40-open-items.md`](Plan-40-Open-Items)
-        says so
-      - the train is marked complete
-- [ ] `README.md` names both origins.
+- [x] Spec: every section reads as the product runs, the four addresses, `/public/leads` and its limits,
+      the Landing's pages and type sizes, `leads` and its operations, §16 as shipped; the version is
+      1.0 and no "Availability: R<k>" line is left. The two origins, `VITE_LANDING_HOST`,
+      `VITE_PUBLIC_ORIGIN` and the hint cookie of the plan were never built, so the spec names none.
+- [x] AGENTS.md: the "Redesign in progress" note is gone; the thirteen open operations, the landing
+      site's facts, the repository map, the strings by surface and R11's test suites are there. There
+      is no `live-apex` suite.
+- [x] [`15-phase-5.md`](Plan-15-Phase-5) is marked superseded, with where each task went.
+- [x] [`30-risks.md`](Plan-30-Risks): R-06's residual names the web hosts; R-07 records the re-run against production;
+      the lesson gate, which shared the number R-13 with the password hashing, is R-14. PR-1 to PR-10
+      have their final state in [`70-redesign-overview.md`](Plan-70-Redesign-Overview) §9.
+- [x] [`40-open-items.md`](Plan-40-Open-Items) opens with "State at v1.0": every item is decided, built as its default, or
+      with the task that carries it.
+- [x] [`50-nfr-registry.md`](Plan-50-NFR-Registry) is reconciled and recounted: 86 of 94 met, six partly, two that no longer
+      apply. NFR-P04 names the consultation request's phone number, its consent and the twelve months.
+- [x] [`70-redesign-overview.md`](Plan-70-Redesign-Overview): D10, D16 and D18 say what was built, §9 and §10 how each ended, and the
+      train is marked complete. Class staff (D14) is T-V12.8 (Quizzivy/api#201), and v1.0 hides the
+      Assistant.
+- [x] `README.md` names the four addresses.
+
+**As built** (2026-12-24, Quizzivy/docs#85).
+
+- The spec was compared with the contract by script, all 302 operations against §15 and every route
+  against §8 and §9, and its other sections were read beside the code. What was found is in the spec's
+  changelog.
+- [`20-data-model.md`](Plan-20-Data-Model) and `docs/setup/{dns,email}.md` were on this task's list. The first is current to
+  `00205`; the others live in Quizzivy/api, where R11's own tasks kept them.
+- The deck's manifest and its check were dropped on 2026-11-17 (Quizzivy/web 4be1985f), and the rules,
+  the register and the team's files still asked for them. They no longer do.
+- Three things the deck draws are in neither v1.0 nor a task: importing questions into the bank, the
+  import's gated controls, and showing a suppressed address. D1 makes each an exception for Thuong to
+  grant ([`40-open-items.md`](Plan-40-Open-Items)).
 
 ---
 
 ### T-R11.15 — Browser verification and the v1.0 sweep
 **Depends on:** T-R11.4a … T-R11.9
-**Touches:** `seed/NN-dev-leads.sql` (new, development only, numbered at merge)
+**Touches:** `seed/17-dev-leads.sql` (new, development only)
 **Size:** M
 **Done when:**
-- [ ] The Landing is compared with `design-deck` on 5175 at 360, 720, 768, 960, 1024, 1280 and
+- [x] The Landing is compared with `design-deck` on 5175 at 360, 720, 768, 960, 1024, 1280 and
       1440, in light and dark and in vi and en: the header at both breakpoints, the hero's
       two-column switch, the mocks, the bands, the FAQ and the footer grid. Sizes are measured
       with `getBoundingClientRect`.
-- [ ] `/privacy`, `/status` and `/admin/leads` are checked at the five widths, light and dark,
+- [x] `/privacy`, `/status` and `/admin/leads` are checked at the five widths, light and dark,
       against the deck parts they are built from.
-- [ ] The v1.0 sweep: every route of every console at 360 and 1280, in light, with seeded data. It
+- [x] The v1.0 sweep: every route of every console at 360 and 1280, in light, with seeded data. It
       checks for horizontal scroll, clipping, and the loading, empty and error states. Findings
       are fixed in their task's branch or filed as issues, and a serious one blocks the release.
-- [ ] The dev server is confirmed fresh. Vite and the API are stopped afterwards.
+- [x] The dev server is confirmed fresh. Vite and the API are stopped afterwards.
+
+**As built** (2026-12-24, Quizzivy/web#290, Quizzivy/api#200).
+
+- The Landing's comparison was made when it was built (above). This sweep opened it again in
+  Vietnamese at 360, 768, 1024, 1280 and 1440, light and dark: nothing scrolls sideways.
+- `/admin/leads`, `/privacy` and `/status` were read by eye at the five widths, light and dark, not
+  measured again against the deck. `/admin/leads` has a development seed, `seed/17-dev-leads.sql`.
+- Every route of the three consoles and the sign-in and join pages were opened from a production
+  build on the real API: with the seeds, with the reads held, with the reads failing, and with an
+  account that has nothing. No page scrolls sideways, none is blank while it loads, and each says what
+  failed with a way to retry. Nothing found stops the release.
+- Fixed there: cut buttons and headings at 360, tab titles and level-one headings, a conversation that
+  failed to load and still named a size, a decimal comma in the points box, the year of a far close.
+- T-R10.8b's names for a course's test (course and lesson in the assignments list, timing and window
+  locked in Settings) had been built in the server only. They are in the web since this task.
+- Left as issues: Quizzivy/web#284 to Quizzivy/web#289, and Quizzivy/sdk#70 for the activity log's word
+  for a test. None is part of v1.0 unless the owner says so.
+
+---
+
+### T-R11.16 to T-R11.23 — Eight changes from the design review
+**Depends on:** T-R11.15
+**Touches:** `Quizzivy/web` only: no operation, no migration, no setting
+**Size:** L
+
+A review of every screen before 1.0 (Quizzivy/web#291) proposed sixteen changes, drawn and explained in
+`docs/design/deck/proposals/V1 UX Review.dc.html` in the web repository. Thuong chose eight on
+2026-12-24 ("Làm cả tám"); the others wait for after 1.0. Each issue holds its own done-when list.
+
+| Task | Issue | What changes |
+|---|---|---|
+| T-R11.16 | Quizzivy/web#293 | Offline, a page not opened before said that Quizzivy had been updated. It says that it could not be loaded, and opens by itself once back online. The update card needs another build in `/version.json`. |
+| T-R11.17 | Quizzivy/web#294 | The destination is lit as soon as it is pressed, a thin line runs while its code is on the way, the code is fetched when a link is pointed at, and Back returns to the place in a list. |
+| T-R11.18 | Quizzivy/web#295 | A page that opens one thing by its address says so inside the app when it is not there, with no retry. |
+| T-R11.19 | Quizzivy/web#296 | A new test has "Phần 1" and four ways to begin, and is deleted when it is left untouched. |
+| T-R11.20 | Quizzivy/web#297 | One card grades an answer in the queue and on the paper's page, and a digit is always the score. |
+| T-R11.21 | Quizzivy/web#298 | The student's Home starts with today's classes and closing tests. The teacher's Home and the sidebar count the sessions with no register. |
+| T-R11.22 | Quizzivy/web#299 | A class's page links to its next session, gradebook, announcements and report. |
+| T-R11.23 | Quizzivy/web#300 | Six gaps in signing in and joining a class. |
+
+**Settled while building**
+- The missed registers are the sessions of the days before today, exactly what Attendance lists under
+  "Cần điểm danh". Past one page of twenty the count is the server's, which has today's started
+  sessions in it too.
+- A class's next session is looked for twelve weeks ahead, in two reads, because `getCalendar` takes at
+  most 42 days.
+- On the student's Home the paper in progress keeps its own card, above "Hôm nay", and is not repeated in
+  it; a test in "Hôm nay" is not repeated under Coming up. The page waits for the week's first answer, so
+  nothing moves under the reader.
+- The queue saves a chosen score at once and the paper's page when the teacher goes on: that page also
+  opens papers that are graded already. The AI's score box stays in the queue only.
+- "Thử lại" after a failed join joins again only when the same request may now go through. A code the
+  server refused goes back to the form.
 
 ---
 
 ## Release checklist
 
-- [ ] Every task is ticked on `work/redesign-r11`. `develop` is merged into it, and verification
-      is re-run after that merge.
-- [ ] Every CI step runs locally, in order, judged by exit code (70 §8.1):
-      - `make lint`, `make gen-check`
-      - `make test-api` (after `docker compose up -d db minio`, including `ratelimit_flow_test.go`),
-        and goose up/down/up
-      - `pnpm lint`, `pnpm typecheck`, `pnpm format:check`
-      - `pnpm test:unit`, `pnpm test:integration` (with `bundle-budget.test.ts`), `pnpm build`
-      - `pnpm e2e` (with `landing.spec.ts`, `a11y.spec.ts` and `keyboard.spec.ts`), `pnpm e2e:content`
-      - `pnpm e2e:live`, required because auth and join changed, then `pnpm e2e:live-apex`
-        (`apex.live.spec.ts`) with the second API on `:8081` (T-R11.2)
-      - `node scripts/check-design-deck.mjs`
-- [ ] The perf job is green on the release commit.
-- [ ] The five canaries pass, and their files are untouched against `develop`.
-- [ ] Security:
-      - the isolation suite and the escalation tests pass
-      - E2E 9 passes with its key list unchanged
-      - the leak review of `/public/leads` and the full public review are in their PRs
-      - the rate-limit suite passes, and the open-operation pin names the new operation
-- [ ] Both migrations are rehearsed on a copy of the production database.
-- [ ] Before the deploy (Thuong):
-      - `SESSION_HINT_COOKIE_DOMAIN`, the second `GOOGLE_REDIRECT_URI` and the new CORS origin are
-        in Quizzivy/infra `vps/app.env`
-      - the Google console lists both redirect URIs (`verify-google.sh`)
-      - `VITE_LANDING_HOST` and `VITE_PUBLIC_ORIGIN` are set for the Pages build
-      - the repository variables `VITE_ORG_EMAIL` and `VITE_ORG_ADDRESS` are set, and R1's
-        `VITE_ORG_NAME` and `VITE_ORG_FRONT_DESK_PHONE` still are (the Landing's contacts and the
-        privacy notice's controller details; an unset line is hidden)
-      - the repository variable `RETENTION_SWEEP_ENABLED` is `true`, and the last scheduled
-        `retention-sweep` run applied: without it, D18's 12-month lead deletion never runs
-      - the Resend domain still verifies
-- [ ] Deploy and smoke, in this order:
-      - Thuong's go, then `release/1.0.0` → `main`
-      - deploy the API (the release command migrates), then Pages
-      - attach `quizzivy.com` to the Pages project and add the `www` redirect (T-R11.2), then wait
-        for the certificate
-      - smoke `/healthz`, `/livez`, and sign-in as each role on both origins
-      - an anonymous `https://quizzivy.com/` makes no API request (DevTools)
-      - submit one consultation request, and check the email and the Admin list
-      - open an old `app.quizzivy.com/join/…` link and a new apex link
-      - set the lead recipients in Organization settings
-      - back-merge to `develop`, and tag `v1.0.0`
-- [ ] Release notes, vi first:
-      - Quizzivy 1.0
-      - the Landing at `quizzivy.com`
-      - new join links and QR codes use `quizzivy.com`, and old links and printed codes still work
-      - the consultation form, the privacy notice, and how long requests are kept
-      - accessibility and speed work
-      - where to set who receives consultation emails
-- [ ] T-R11.14's docs are in the release.
+Rewritten on 2026-12-24 for what v1.0.0 is. Against v0.17.0 in production it changes no operation of the
+contract, adds no migration and needs no new setting on the server: the API gains its tests, the
+`Retry-After` that is rounded up and Vietnamese wording; the web gains the rest.
+
+- [ ] Every task is ticked on `work/redesign-r11`, which goes into `develop` in api, web and docs.
+      `develop` holds nothing the work branches lack, or they are verified again after it is merged.
+- [ ] CI is green on each release pull request: **CI result** in api and web, and the docs' own.
+- [ ] By hand on the release commit, because no pull request runs them: the Slow tail
+      (`pnpm e2e:slow`) and the perf job ("Query review at volume").
+- [ ] The five canaries pass, and their files are untouched against v0.17.0.
+- [ ] Security: the isolation suite and the escalation tests pass; E2E 9 passes with its key list
+      unchanged; `theOpenThirteen` is as in v0.17.0, and `public_responses.golden` names those thirteen.
+- [ ] SDK: `api/sdk-version` and the web's `@quizzivy/sdk` stay at 0.17.0, so there is no sdk release.
+- [ ] Before the deploy, read only:
+      - no assignment is open and no attempt is running (outside class hours)
+      - `RETENTION_SWEEP_ENABLED` is `true` in the box's configuration and last night's sweep applied:
+        without it, D18's twelve months for consultation requests never end
+      - the web's variables `VITE_ORG_NAME`, `VITE_ORG_FRONT_DESK_PHONE`, `VITE_ORG_FRONT_DESK_HOURS`,
+        `VITE_ORG_EMAIL` and `VITE_ORG_ADDRESS` still hold the centre's details
+      - Organization settings name who receives consultation requests
+- [ ] Deploy, on Thuong's word: `release/1.0.0` → `main` in api, then in web. The web's own "Read the
+      sites back" step proves each host serves the new build, the app's hosts are kept out of search,
+      and the Landing has its page and its share picture.
+- [ ] Smoke:
+      - `/healthz` and `/livez`; the preflights of R-07 ([`30-risks.md`](Plan-30-Risks))
+      - Thuong signs in on `portal.` and `my.`; one student screen, one teacher screen and one Admin
+        screen of the ones the sweep changed
+      - sign out in one tab, and the other tab of that host signs out (Quizzivy/web#4)
+      - `quizzivy.com`, `/privacy` and `/status`; opening the Landing asks the API for nothing
+      - one consultation request sent and found in the Admin's list and in the email, then deleted
+- [ ] Back-merge into `develop`, and tag `v1.0.0` in api, web and docs.
+- [ ] Release notes, vi first: Quizzivy 1.0; the wording that changed ("phát hành", "Nhật ký hoạt
+      động"); signing out signs out every tab; screens that fit a phone better; what was measured for
+      speed and accessibility; the eight changes of T-R11.16 to T-R11.23, the grading keys first, because a
+      digit now means the score everywhere; what comes next (the pilot).
 
 ## Open items
 
-- **O-R11.1 — Legal review of the privacy notice.** Still open: no review has happened. The notice
-  that was built (2026-11-15) is the drawn one (Quizzivy/web#77): it names consent under Law
-  No. 91/2025/QH15, in force since 2026-01-01 and read in law firms' summaries, not in the text,
-  where this file named Decree 13/2023/ND-CP; it says requests are kept on Quizzivy's server in
-  Ho Chi Minh City, with encrypted backups at Cloudflare and email through Resend, where this file
-  listed the previous host and database, Cloudflare and Resend; and it promises no time to answer
-  a request. Its version is `2026-11`, the only value the contract accepts, and the day it took
-  effect is a stand-in to set when the Landing opens (`PRIVACY_NOTICE` in
-  `web/src/features/landing/site.ts`). Whether the backups and the email, handled abroad, need a
-  cross-border transfer dossier, and the final wording, are Thuong's call with whoever advises the
-  centre. A changed notice is a new version: a new value in the contract's `PrivacyNoticeVersion`
-  and in `PRIVACY_NOTICE`.
-- **O-R11.2 — Testimonials.** No quote ships without the person's recorded consent. Default: the
-  section is hidden until Thuong supplies consented quotes.
-- **O-R11.3 — A privacy notice for learner accounts.** D18 covers leads. Accounts, attempts and
-  integrity events have their own story (NFR-P04, P05). Default: `/privacy` covers the site and the
-  form; a notice for accounts is on the post-1.0 list.
-- **O-R11.4 — Contact details on the Landing come from the build.** Editing them in Organization
-  settings does not change the Landing until the next build. Default: accept; a static file
-  regenerated on save is a post-1.0 option that still keeps the Landing off the API. The
-  Landing's phone is R1's front-desk phone (`VITE_ORG_FRONT_DESK_PHONE`); a separate sales number
-  would be one more `VITE_ORG_*` value. Default: the front-desk phone.
-- **O-R11.5 — Lead deletion depends on the sweep's switch.** D18's 12-month deletion runs in R5's
-  `retention-sweep`, whose scheduled runs apply only while `RETENTION_SWEEP_ENABLED` is `true`
-  (D16). Pausing the sweep also pauses lead deletion. Default: keep D16's single switch, and the
-  release checklist verifies it is `true`. Running the lead step regardless of the switch would
-  change D16 and is Thuong's call.
-- **O-R11.6 — The Landing's 200 KB cap. Decided 2026-11-15: "Project riêng".** In the one-build
-  shape this file decided, opening the Landing downloaded 326 KiB of JavaScript, gzip, in 58
-  files: 275 KiB is what every page of the build loads first, the app's entry graph (the
-  Vietnamese strings are 77 KiB of that). The locale split of T-R11.12a would have taken about
-  77 KiB off and left it over the cap; a tiny entry that picks the app or the site by host would
-  have met it and broken the `router-chunks` canary, which holds the splash and the system pages
-  in the entry. The owner chose a build output and a Pages project of its own. As built the
-  Landing's first load is 146 KiB, and `tests/integration/landing-bundle.test.ts` fails a build
-  that goes over 200 KB or that pulls the app in.
-- **O-R11.7 — The photo at the top.** The built page uses the drawing's stock photo (StockSnap,
-  CC0) and unDraw's illustrations, recorded in `web/src/features/landing/assets/CREDITS.md`. The
-  centre's own photo takes the photo's place once there is one, with that person's agreement
-  (the Landing's question Q3).
+- **O-R11.1 to O-R11.7** are in [40-open-items.md](Plan-40-Open-Items), "Phase R — R11's open items",
+  moved there by T-R11.14 with the task after v1.0 that takes each.
 - **DG-100.** The mobile menu, the vi default, the SEO text and the Status target are built from
   the interim rules and listed for sign-off. Testimonials depart from the interim, as decided
   above.

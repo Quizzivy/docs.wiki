@@ -7,16 +7,20 @@ local development. Phase task lists are in `10-` … `15-`; the schema is in
 
 Spec sections are referenced by number and never restated.
 
-**Current programme: Phase R, the redesign** — [overview](Plan-70-Redesign-Overview),
-releases R1–R11 in [`71-r1.md`](Plan-71-R1) … [`81-r11.md`](Plan-81-R11), design gaps in
-[`docs/design/gaps.md`](Design-Gaps).
-What comes after v1.0 is in [82-after-v1.md](Plan-82-After-V1).
+**What comes next is [82-after-v1.md](Plan-82-After-V1)**: the pilot, the owner's view, and
+running the service. Every task in it is an issue on the board.
 
-Previous milestone: [Word exam import](Plan-17-Word-Import), with a separate
-[teacher UX plan](Plan-18-Word-Import-UX) and the supplied
-[production target specification](Word-Import-Spec). These are
-planning documents; implementation progress and remaining contract decisions are
-tracked in the milestone plan.
+**What is done**, and kept as the record of what was built and why:
+
+- Phases 0 to 4, `10-` … `14-`, test-taking from end to end; phase 5, hardening, was shared out
+  among later releases ([15-phase-5.md](Plan-15-Phase-5)).
+- [The Word exam import](Plan-17-Word-Import), with its [teacher UX plan](Plan-18-Word-Import-UX) and
+  the supplied [target specification](Word-Import-Spec).
+- Phase R, the redesign, complete with v1.0.0: [overview](Plan-70-Redesign-Overview), releases R1 to
+  R11 in [`71-r1.md`](Plan-71-R1) … [`81-r11.md`](Plan-81-R11), design gaps in [`docs/design/gaps.md`](Design-Gaps).
+
+Four registers stay current: [risks](Plan-30-Risks), [open items](Plan-40-Open-Items), the
+[non-functional requirements](Plan-50-NFR-Registry) and [the data model](Plan-20-Data-Model).
 
 ---
 
@@ -285,6 +289,11 @@ Two further disagreements were accepted and are implemented as described:
 ---
 
 ## 6. Repository layout
+
+> **As it was planned.** The project began as one repository laid out as below. Since the end of
+> October 2026 it is four public ones (D-082), and the server's packages became the modules of
+> [60-backend-architecture.md](Plan-60-Backend-Architecture). The current map is [`AGENTS.md`](Agent-Working-Rules),
+> "Repository map"; the web's is spec §3.
 
 Monorepo. §3's frontend structure is preserved verbatim under `web/`.
 

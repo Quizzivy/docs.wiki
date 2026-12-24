@@ -2,28 +2,27 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 
 ## 3. Repository layout
 
+Four public repositories: `Quizzivy/sdk` holds the contract and publishes `@quizzivy/sdk` from it, `Quizzivy/api` the server and its migrations, `Quizzivy/web` the app and the landing site, and `Quizzivy/docs` this document, the plan and the design deck. [`AGENTS.md`](Agent-Working-Rules) maps the server's modules. The web:
+
 ```
 web/src/
-├─ app/                      # shell: providers, router, error boundaries, guards/
+├─ app/                      # providers, router, error boundary, guards/, boot/, pages/ (system pages),
+│                            # host.ts (which console a host serves), modules.ts
 ├─ features/
-│  ├─ auth/
-│  ├─ join/                  # NEW: public class-code join flow
-│  ├─ tests/                 # admin: authoring
-│  ├─ question-bank/
-│  ├─ media/                 # NEW: upload widget + asset picker
-│  ├─ assignments/
-│  ├─ attempts/              # admin: monitoring + grading
-│  ├─ integrity/
-│  ├─ students/
-│  ├─ classes/
-│  ├─ take-test/             # student: the engine
-│  └─ results/
+│  ├─ auth/ join/ organization/                       # the front door
+│  ├─ dashboard/ tests/ question-bank/ question-groups/ imports/ assignments/ attempts/ integrity/
+│  │  classes/ students/ calendar/ attendance/ gradebook/ reports/ courses/ vocabulary/ media/
+│  │  sharing/ search/ ai/                            # the teacher's
+│  ├─ admin-overview/ users/ roles/ audit/ ai-credits/ api-reference/ exports/ leads/   # the Admin's
+│  ├─ take-test/ results/ learn/                      # the student's; take-test is the engine
+│  ├─ messages/ notifications/ settings/ learning/    # used by more than one console
+│  └─ landing/                                        # quizzivy.com: its own entry, strings and build (§5.9)
 ├─ components/
-│  ├─ ui/                    # shadcn primitives
+│  ├─ ui/                    # primitives
 │  └─ shared/
-├─ layouts/                  # TeacherLayout (shell/), StudentLayout, FocusLayout
-├─ lib/                      # api/, i18n/, utils/, config.ts
-├─ hooks/  stores/  styles/  main.tsx
+├─ layouts/                  # TeacherLayout and AdminLayout (over shell/), StudentLayout, FocusLayout
+├─ lib/                      # api/, i18n/, drafts/, config.ts
+├─ hooks/  stores/  index.css  main.tsx
 ```
 
 **Feature folder convention** (`src/features/<name>/`): `api.ts`, `schemas.ts`, `components/`, `pages/`, `store.ts` (optional), `index.ts` (public exports only). Features import each other only via `index.ts`. `components/shared` never imports from `features/`.

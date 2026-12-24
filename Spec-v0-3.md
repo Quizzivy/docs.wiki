@@ -16,15 +16,28 @@
 - [12. Design guidelines](Spec-12-Design-Guidelines)
 - [13. Database design (PostgreSQL 18)](Spec-13-Database-Design)
 - [14. Testing & definition of done](Spec-14-Testing-and-Definition-of-Done)
-- [15. Assumed API surface](Spec-15-Assumed-API-Surface)
-- [16. Delivery phases](Spec-16-Delivery-Phases)
+- [15. API surface](Spec-15-API-Surface)
+- [16. How it was delivered](Spec-16-How-It-Was-Delivered)
 - [17. Decisions taken inside the answers — worth a second look](Spec-17-Decisions-Taken-Inside-the-Answers)
 - [18. Working agreement for the AI agent](Spec-18-Working-Agreement-for-the-AI-Agent)
 
 ## About this document
 
-**Version:** 0.129 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
-**Scope:** web frontend (admin + student portals) and the PostgreSQL data model. Go backend implementation is a separate spec; the API surface in §15 is the contract both sides implement.
+**Version:** 1.0 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Scope:** the web app (the teacher's, the Admin's and the student's consoles), the landing site, the rules the Go server enforces for them, and the PostgreSQL data model. The API contract is `api/openapi.yaml`, published from `Quizzivy/sdk`; §15 says what its operations are for, and where the two differ the contract wins and §15 is corrected.
+
+**Changes since v0.129**
+
+R11, v1.0.0 ([`docs/plan/81-r11.md`](Plan-81-R11)): the hardening before 1.0, and this document read against what runs.
+
+- Quizzivy/web#4 §5.2 §5.4 A sign-out signs out the browser's other tabs of that host, once the server has answered it.
+- T-R11.2 §5.9 The landing site has a picture for when its link is shared, and the app's two hosts answer `X-Robots-Tag: noindex`.
+- T-R11.10 §6.5 §14 Every limit is driven past each of its windows by a test, which found `Retry-After` rounded down; it is rounded up. What each open operation tells a stranger is written down in a file a test compares.
+- T-R11.11 §12 §14 Every page is scanned against WCAG 2.2 A and AA in both themes, and an attempt, a flashcards session, the gradebook and the Landing are walked by keyboard alone.
+- T-R11.12b §2 §14 Each route has a budget for the JavaScript it downloads.
+- T-R11.13 T-R11.15 §8 §9 §12 The Vietnamese strings were read through and corrected, and every route was opened at 360 and 1280 px loaded, loading, failing and empty: a date in another year names its year, a score takes a comma, a course's tests name their course in the assignments list, and every page names the browser's tab.
+- T-R11.16 to T-R11.23 §5.4 §6.2 §8 §9 §12 Eight changes from the review of the design before 1.0 (Quizzivy/web#291): a page that did not load says why, a page change shows at once, something removed says so inside the app, a new test opens ready to write in, an answer is graded on one card, Home says what today holds, a class's page leads to its work, and six gaps in signing in and joining are closed.
+- T-R11.14 The document read against the code and the contract. Written in: the four addresses (§2, §4), the consultation requests on the Landing, in the Admin console and in the database (§6.5, §8, §9.1, §13.3, §15), the Landing's type scale and breakpoints (§12), the operations of the contract §15 had left out, and the releases as they shipped (§16). Corrected: what the text still called pending, not yet enabled or for a later release and has shipped (§1, §7, §11.5, §12, §16), the repository's layout (§3), and where the nightly sweep runs (§13.3).
 
 **Changes since v0.128**
 

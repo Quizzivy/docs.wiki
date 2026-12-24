@@ -1,36 +1,46 @@
-_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-15-Assumed-API-Surface) · [Next](Spec-17-Decisions-Taken-Inside-the-Answers)_
+_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-15-API-Surface) · [Next](Spec-17-Decisions-Taken-Inside-the-Answers)_
 
-## 16. Delivery phases
+## 16. How it was delivered
 
-Each phase ends deployable. Do not start the next with the current one red.
+Each phase and each release ended deployable, and none started while the one before it was red. The plan files keep the tasks and what was built in place of what was planned.
+
+**Phases 0 to 4** built v1's one capability, test-taking, from end to end:
 
 | Phase | Deliverable | Exit criteria |
 |---|---|---|
-| **0 — Scaffold** | Vite app, Tailwind, shadcn (neutral), router, i18n, API client, lint/test/CI. **PostgreSQL skill installed**; `app` schema + users/identities/classes migrations. R2 bucket + credentials. | `pnpm dev/test/build` green; `/login` renders; migrations clean |
-| **1 — Auth, join, shells** | Password login, Google login, refresh + rotation, **join-code flow end-to-end**, guards, both layouts, settings | E2E 2, 3, 4 pass |
-| **2 — Admin authoring** | Tests list, builder (all 5 types), question bank, **media upload + validation**, publish + version snapshot | E2E 1 passes |
-| **3 — Assign & take** | Assignment create/list, student home, intro, **take-test engine**, **audio player**, **integrity capture** | E2E 5, 6, 7, 8 pass |
-| **4 — Grade & results** | Monitor, attempt review + integrity timeline, grading with sample answers, result page honoring review + transcript flags | Full E2E suite green, incl. 9 |
-| **5 — Hardening** | Perf budgets, a11y pass, empty/error audit, mobile QA at 360px, rate-limit verification, `EXPLAIN` review of hot queries | Lighthouse a11y ≥ 95; budgets met; no seq scans on hot paths |
+| **0: Scaffold** | Vite app, Tailwind, shadcn (neutral), router, i18n, API client, lint/test/CI. **PostgreSQL skill installed**; `app` schema + users/identities/classes migrations. R2 bucket + credentials. | `pnpm dev/test/build` green; `/login` renders; migrations clean |
+| **1: Auth, join, shells** | Password login, Google login, refresh + rotation, **join-code flow end-to-end**, guards, both layouts, settings | E2E 2, 3, 4 pass |
+| **2: Authoring** | Tests list, builder (all 5 types of the time), question bank, **media upload + validation**, publish + version snapshot | E2E 1 passes |
+| **3: Assign & take** | Assignment create/list, student home, intro, **take-test engine**, **audio player**, **integrity capture** | E2E 5, 6, 7, 8 pass |
+| **4: Grade & results** | Monitor, attempt review + integrity timeline, grading with sample answers, result page honoring review + transcript flags | Full E2E suite green, incl. 9 |
 
-P1 after v1: presigned direct-to-R2 upload, CSV import (students, questions), password self-signup with email verification, dark mode, per-student time accommodations, per-question analytics.
+Phase 5, hardening, was never run as a phase. Its tasks were taken by the releases below, most of them by R9 and R11 ([`docs/plan/15-phase-5.md`](Plan-15-Phase-5) says where each went).
 
-The next accepted milestone is [production Word exam import](Word-Import-Spec),
-implemented through [the six-stage delivery plan](Plan-17-Word-Import) and
-[teacher workflow](Plan-18-Word-Import-UX). The supplied document defines the
-target rather than current availability. Existing free-form `.docx` and `.doc`
-documents, explicit answer evidence, shared context, semantic formatting,
-recoverable review and atomic draft creation are required before general release.
-Imported and manually authored exams must share rendering, publication and
-grading contracts. Missing answers remain unknown; OCR, answer generation and
-automatic publication are excluded. PDF input is limited to a text layer (D-10) unless the teacher asks for "Read with AI" (below), and a test pasted as plain text is accepted as an exam source too (D-11). Each accepted detailed
-contract updates the relevant sections above and OpenAPI before implementation.
+**The Word import** ([its specification](Word-Import-Spec), [the delivery plan](Plan-17-Word-Import), [the teacher's workflow](Plan-18-Word-Import-UX)) came between the phases and the redesign, and runs in production with its worker since 2026-09. Existing free-form `.docx` documents, explicit answer evidence, shared context, semantic formatting, recoverable review and atomic draft creation are what it is held to. Imported and manually authored exams share rendering, publication and grading contracts. Missing answers remain unknown; OCR, answer generation and automatic publication are excluded. PDF input is limited to a text layer (D-10) unless the teacher asks for "Read with AI" (below), and a test pasted as plain text is accepted as an exam source too (D-11). A `.doc` file is accepted only where `IMPORT_LEGACY_DOC` is set, and production does not set it.
 
-**D4, the deck update and the AI assistant** (v0.11.0; [`docs/plan/74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update)). The release after R4 rebuilds the take-test engine, the builder's shared content and the three previews to the v2 deck, and adds the AI assistant (D19 to D22): the provider adapter and its tiers (T-D4.30), the credits (T-D4.31), the sixteen operations (T-D4.32), "Read with AI" in the import (T-D4.33), the teacher's surfaces and Settings › AI assistant (T-D4.34 to T-D4.39), and these documents (T-D4.40). It ships when, with the key unset, every AI operation answers 501 and no entry point is drawn; with the key set, a live smoke meters one generation, one score suggestion and one scanned page and reads them back from the ledger; and a reservation that would overspend the pool is refused by its constraint. The Admin's AI credits page is R5's (T-R5.35), on D4's operations.
+**Phase R, the redesign**, rebuilt every screen to the deck and added the rest of the product ([`docs/plan/70-redesign-overview.md`](Plan-70-Redesign-Overview)):
 
-**R5, the Admin console and email** (v0.12.0; [`docs/plan/75-r5.md`](Plan-75-R5)). Built on `work/redesign-r5`: the contract steps R4 owed, the legacy join-code lookup's removal with its constraint and the `getDashboard` fields (T-R5.1), email through the outbox and Resend (T-R5.2), set-password links (T-R5.3), activity and statuses (T-R5.4), the organization settings, its logo and the sign-in policy (T-R5.5 to T-R5.7), the roles API (T-R5.8), the Admin's user management, transfer and classes across teachers (T-R5.9 to T-R5.11), the audit log's read model and export (T-R5.12), XLSX reading (T-R5.13), the user import (T-R5.14), the data export (T-R5.15), the daily housekeeping (T-R5.16), the retention sweep and removed answers (T-R5.17a, T-R5.17b), the Admin's readings (T-R5.18), the API reference (T-R5.19), the console's shell and its screens (T-R5.20, T-R5.22a to T-R5.29), the Overview with the stacked bar chart and the sidebar's Users badge (T-R5.21), the AI credits page (T-R5.35), the deck's geometry as the primitives' only geometry (T-R5.30), the v0.7.0 `/admin` alias removed from the server (T-R5.36, with `GET`/`POST /admin/classes` taken out of it first by D-053; the web's redirect of an old `/admin/*` bookmark stays, §5.4), the security suite and the Admin console's live E2E (T-R5.31), and the documents brought up to all of it (T-R5.32). Every Admin console screen was checked in the browser against the deck at 360, 768, 1024, 1280 and 1440, light and dark (T-R5.33). Released as v0.12.0 (T-R5.34, spec 0.116); only the post-release steps of [`75-r5.md`](Plan-75-R5)'s release checklist remain: the deploy and its smoke on production, the retention workflow's dry run there before `RETENTION_SWEEP_ENABLED` is set, the tag and the back-merge, and the week's compute hours of the previous database (PR-7).
+| Release | Version | What it brought | Plan |
+|---|---|---|---|
+| R1 | v0.7.0 | The deck's foundations and the front door; dark mode | [`71-r1.md`](Plan-71-R1) |
+| R2 | v0.8.0 | Permissions, ownership, `/teacher`, encrypted join codes | [`72-r2.md`](Plan-72-R2) |
+| R3 | v0.9.0 | The student's console and the engine | [`73-r3.md`](Plan-73-R3) |
+| R4 | v0.10.0 | The teacher's workspace, notifications in the app, item analysis, overrides per student | [`74-r4.md`](Plan-74-R4) |
+| D4 | v0.11.0 | The deck's second version; the AI assistant | [`74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update) |
+| E1 | v0.11.6 | A question dragged into and out of a group | [`74e-e1-group-move.md`](Plan-74e-E1-Group-Move) |
+| R5 | v0.12.0 | The Admin console, email, set-password links, user import, data export, retention | [`75-r5.md`](Plan-75-R5) |
+| R6 | v0.13.0 | Eight question types, bands and rubrics, media in a prompt | [`76-r6.md`](Plan-76-R6) |
+| R7 | v0.14.0 | Sharing between teachers, messages, notifications by email | [`77-r7.md`](Plan-77-R7) |
+| F1 | v0.14.1 | Strict and flexible assignments | [`77f-f1-assignment-modes.md`](Plan-77f-F1-Assignment-Modes) |
+| R8 | v0.15.0 | The timetable, the calendar, attendance, terms | [`78-r8.md`](Plan-78-R8) |
+| F2 | v0.15.1 | Messages to any student and between colleagues | [`77g-f2-messaging.md`](Plan-77g-F2-Messaging) |
+| R9 | v0.16.0 | The gradebook, Reports, the student's grades | [`79-r9.md`](Plan-79-R9) |
+| R10 | v0.17.0 | Word lists, flashcards, courses, lessons and video | [`80-r10.md`](Plan-80-R10) |
+| R11 | v1.0.0 | The landing site and consultation requests (opened early, in v0.13.9 and v0.13.10), limits, accessibility, budgets and the reconciliation for 1.0 | [`81-r11.md`](Plan-81-R11) |
 
-**R6, question types and scoring** (v0.13.0; [`docs/plan/76-r6.md`](Plan-76-R6)). Built on `work/redesign-r6`: the migrations `00145` to `00154` (T-R6.1a, T-R6.1b, T-R6.2b), the contract for True / False / Not given, matching, the essay, "Choose N" and the word limit (T-R6.2), media inside a prompt and an explanation (T-R6.2b, T-R6.5b, T-R6.10b), the bank's validation and storage (T-R6.3), publish, draft from version, duplicate and preview (T-R6.4), the student projection (T-R6.5), auto-marking (T-R6.6), manual grading on a band with rubric criteria (T-R6.7, T-R6.11), the result projection and its tiles (T-R6.8, T-R6.12), the question editor, the builder, groups and the bank list (T-R6.9a, T-R6.9b), the engine (T-R6.10), the Word import's mapping (T-R6.13), the AI assistant for the new types (T-R6.16), the seed and the live E2E of every type (T-R6.14), and these documents (T-R6.15). Released as v0.13.0 (spec 0.119); what remains of [`76-r6.md`](Plan-76-R6) is the owner's release steps and the deck comparisons of T-R6.10 (paper s2) and T-R6.16 (768 and 1440): before the merge, the rehearsal of `00145` to `00154` on a branch of the previous database, the exam-window and import check and the look for long transactions; after it, the deploy and its smoke on production, the tag and the back-merge. v0.13.1 (spec 0.120) adds R6-21's authoring follow-ups (#811), web only. Patch v0.13.2 (N-04, D-079) lets the AI assistant read and write every question type.
+**After 1.0** the order is the pilot with one real class, then what the owner and the parents need, with the running of the service beside them ([`docs/plan/82-after-v1.md`](Plan-82-After-V1)). Still not built from the list first set aside for after v1: uploads straight to R2 and self-signup with a password. Time accommodations per student, an analysis per question, dark mode and the import of students from a file have shipped.
+
+**D4, the deck update and the AI assistant** (v0.11.0; [`docs/plan/74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update)) rebuilt the take-test engine, the builder's shared content and the three previews to the v2 deck, and added the AI assistant (D19 to D22): the provider adapter and its tiers, the credits, the sixteen operations, "Read with AI" in the import, the teacher's surfaces and Settings › AI assistant. With the key unset, every AI operation answers 501 and no entry point is drawn; a reservation that would overspend the pool is refused by its constraint. The Admin's AI credits page came with R5 (T-R5.35), on D4's operations.
 
 The native source intake checkpoint is configured separately from learner media.
 `IMPORT_S3_BUCKET` names a separate private bucket; `IMPORT_WORK_DIR` is an absolute,
@@ -138,8 +148,9 @@ answer line under a question, `Answer: B`, `Ans: B`, `Answer - B`, `Key: B` or
 `Đáp án: B`; lower-case option letters; a bare `1:` as a question label; a bare roman
 numeral on its own line, and a named part such as `Part A` or `Bài tập 1`, as headings
 and never as the title; and a run of three or more underscores as a gap. `Answer: Not
-given` gives a short answer the teacher fixes in review, because true / false / not given
-is not a question type before R6. **A one-line answer key is read for every format, Word
+given` is the key of a True / False / Not given question where the part's instruction
+names the three values (R6, T-R6.13), and elsewhere gives a short answer the teacher
+fixes in review. **A one-line answer key is read for every format, Word
 and PDF files too** (#233): `Answer key: 1-B 2-C`, also `Answers:`, `Key:` and `Đáp án:`
 before the pairs, whose separator is `-`, `:`, `.` or `)`, is the key's entries when it
 holds at least two pairs, so `Đáp án: 1-B 2-C` is no longer attached to the last question
@@ -218,8 +229,8 @@ converted DOCX and raster output are revalidated. Source, renderer, immutable im
 and artifact identities accompany the rendition. Layout and legacy conversion
 require explicit review; visual source pages do not imply a question-coordinate map.
 A single Docker slot prevents orphan/retry overlap, and the container's independent
-deadline remains active after worker failure. This tool is not yet public legacy
-intake or production activation.
+deadline remains active after worker failure. Production runs its worker without this
+converter, so it takes no `.doc` file (O-24).
 
 Private stage artifacts have a durable reservation before object storage, pinned
 by source revision, role, run, claim and component configuration. Pending bytes
@@ -253,9 +264,8 @@ marks are removed from the proposed learner prose.
 Every meaningful block remains in the coverage ledger. Unassigned ranges, private
 branches, uncertain structure, default points and unresolved fidelity are findings.
 Source comments, hidden/revised text and fields are never automatically copied into
-learner prose. This initial recognizer handles labeled choice structures; grouped
-cloze, typed/written keys, saved profiles and assisted free-form recognition remain
-open. A proposal is not a reviewed draft or approval to commit an assessment.
+learner prose. What it reads, form by form, is [`docs/plan/17-word-import.md`](Plan-17-Word-Import)'s list. A
+proposal is not a reviewed draft or approval to commit an assessment.
 
 An internal runner stops cooperating processors on timeout, lease loss or shutdown.
 Processing runs outside transactions. Only a current claim can store a bounded
@@ -268,11 +278,10 @@ and stores candidate content privately. Its bounded result contains only lineage
 and artifact-set identities. The API does not start this worker or require Docker.
 One synchronous job per process, database lease limits, a 512 MiB Go soft-memory
 target, a five-minute job deadline and the converter's separate hard limits are
-conservative development defaults, not the approved production capacity envelope.
-Full domain validation, public processing controls and production supervision
-remain required before release.
+conservative defaults, and production runs on them: what the import should be sized
+for waits for figures from real use (D-07, O-24).
 
-Thuong approved two ownership/recovery policies for this milestone:
+Thuong approved two ownership/recovery policies for the import and the groups:
 
 - Groups and shared materials belong to independent editable copies. Saving a
   dependent group to the bank or copying it into another test carries every
@@ -291,11 +300,12 @@ Thuong approved two ownership/recovery policies for this milestone:
   Section-owned group editing uses the same recovery gate and outbox. An explicit
   route exit first confirms local persistence; save-and-leave flushes both content
   and outline. Test title/outline and standalone questions are not stored locally.
-  Import review and standalone authoring recovery still require integration.
+  The import's review and a standalone question's editor have no such recovery: they
+  rely on their saves and on the question asked before leaving.
 
 ---
 
-_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-15-Assumed-API-Surface) · [Next](Spec-17-Decisions-Taken-Inside-the-Answers)_
+_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-15-API-Surface) · [Next](Spec-17-Decisions-Taken-Inside-the-Answers)_
 
 
 ---

@@ -2,7 +2,7 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 
 ## 18. Working agreement for the AI agent
 
-- Read this spec fully before starting any phase. Where §5, §6, §7, §10, §11, §12, or §13 is ambiguous, ask **one** precise question rather than guessing.
+- Read the sections a task touches, and §1, before starting it. Where §5, §6, §7, §10, §11, §12, or §13 is ambiguous, ask **one** precise question rather than guessing.
 - Install and consult the `postgres-best-practices` skill before writing any DDL or non-trivial SQL. Cite the PG18 docs section for any version-specific construct.
 - Propose before adding a dependency or deviating from §2, §12, or §13.
 - Any endpoint reachable without a session gets a rate limit and a leak review in the same PR.
@@ -11,7 +11,7 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 - When touching `features/take-test/`, `features/integrity/`, or `features/media/`, run their unit tests before and after every change.
 - Never remove a failing test to make CI green; fix it or flag it.
 - Keep this document current: when a decision changes, edit the section and record it in the changelog at the top.
-- The version is numbered at release, not per PR. On an integration branch (`develop`, `work/**`) a task PR never edits the version line: it adds its bullets under the one heading `**Changes pending (R<k>, v<version>)**` (R5's was `(R5, v0.12.0)`), each starting with its task id (`T-R5.15 §15 …`). The release PR sets the version line to the next free number and renames that heading `**Changes since v0.NNN**`, where NNN is the version the release replaces. A hotfix off `main` numbers itself, and its back-merge carries the number down.
+- The version is numbered at release, not per PR. On an integration branch (`develop`, `work/**`) a task PR never edits the version line: it adds its bullets under the one heading `**Changes pending (R<k>, v<version>)**` (R5's was `(R5, v0.12.0)`), each starting with its task id (`T-R5.15 §15 …`). The release PR sets the version line to the next free number (1.0 is v1.0.0's; 1.1 follows) and renames that heading `**Changes since v0.NNN**`, where NNN is the version the release replaces. A hotfix off `main` numbers itself, and its back-merge carries the number down.
 
 _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-17-Decisions-Taken-Inside-the-Answers)_
 

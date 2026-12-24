@@ -242,7 +242,7 @@ What a student reads is typed apart (`Flashcard`, `FlashcardsHome`, `StudentCour
 
 ---
 
-### 7.1 Word milestone content contract (foundation)
+### 7.1 Question content
 
 Every question write and publication uses the same interaction invariants:
 nonempty prompt and option text, supported type, choice/key cardinality,
@@ -278,15 +278,13 @@ schema is in `api/openapi.yaml`; aggregate and cross-node rules are described in
 validators. Unknown fields, answer metadata, raw HTML nodes and editor-specific
 JSON are refused. Text is not rewritten or Unicode-normalized during validation.
 
-The general content components and value object provide the foundation for the
-inline option and question prose profiles below. Each new profile needs matching
-persistence, publication, restoration and delivery before enabling its writes.
-Media/group integration is pending.
-The renderer never resolves an asset ID
-without an authorized media binding. Existing question payloads above remain the
-active contract with the additive option and prose rollouts below.
+The general content components and value object are what the option and prose
+profiles below are cut from. A new profile needs matching persistence, publication,
+restoration and delivery before its writes are enabled. The renderer never resolves
+an asset ID without an authorized media binding. The question payloads above are the
+contract; the options and the prose below add to them.
 
-**Inline option rollout (W-05a).** Choice options may carry optional `content`
+**Formatted options (W-05a).** Choice options may carry optional `content`
 using the `OptionContent` subset: exactly one semantic paragraph of text marks
 and line breaks. Existing option text is literal, not Markdown, and stays exact.
 `text` is the deterministic plain projection when `content` is present. Preserve
@@ -296,23 +294,23 @@ assets, source metadata or answer keys; grading remains in normalized columns.
 An omitted document on update may retain existing formatting only when the
 current option ID and text match. Stale or changed legacy writes fail atomically;
 explicit `content: null` removes formatting. Options are plain inputs, as the
-deck draws them; `VITE_RICH_OPTION_EDITOR=true` (off in production)
-enables the pilot affordance to format plain options; readers and editing
-existing rich options remain available. This is not an import release or final
-editor acceptance. Grouped content and shared audio remain on their existing paths until their
-separate integration gates pass.
+deck draws them; `VITE_RICH_OPTION_EDITOR=true` (off in production) adds the
+control that formats a plain option. An option that already carries formatting, as
+an imported one may, is drawn and edited with it either way.
 
-**Question prose rollout (W-05b).** Since R4 (v0.10.0) a prompt and an
+**Question prose (W-05b).** Since R4 (v0.10.0) a prompt and an
 explanation are written in the rich editor by every teacher, in the builder, the
 bank's question editor, the group composer and the import review; the opt-in
 `VITE_RICH_QUESTION_EDITOR` is gone. Optional `promptContent` and
 `explanationContent` support semantic paragraphs, headings, lists and tables with
-text marks, breaks and safe links. `QuestionContent` excludes assets and gaps;
-`QuestionPromptContent` additionally allows bound gaps for fill-blank questions. `prompt`/`explanation`
+text marks, breaks and safe links. `QuestionContent`, which a group's instructions
+use as it is, excludes assets and gaps; `QuestionPromptContent` adds bound gaps for
+fill-blank questions and, since R6, images and the marker that places the question's
+own audio; `QuestionExplanationContent` adds images and audio (DG-109). `prompt`/`explanation`
 are exact plain projections when their document exists; otherwise they retain
 legacy Markdown semantics. Rich fill-blank prompts require a bijection between gap node IDs and blank
 `gapId` values. Labels never bind answers. Legacy `{{n}}` prompts retain ordinal
-binding; rich explanations support all five types.
+binding; every question type takes a rich explanation.
 Snapshots, restoration, bank duplication and all relevant readers preserve these
 fields. Active attempts and learner previews never contain explanations; results
 release both explanation fields only when `review.showExplanations` permits it.
@@ -346,9 +344,9 @@ plain-text paste. The converter cannot infer answer keys from visual formatting.
 Cancel/stale preview leaves current edits unchanged; one undo reverses insertion.
 Field profiles and aggregate budgets apply to the whole resulting document.
 
-### 7.2 Word milestone group ordering (approved, not yet enabled)
+### 7.2 The order of a test with groups
 
-For the new group-aware delivery version, `shuffleQuestions` shuffles complete
+In the group-aware delivery version, `shuffleQuestions` shuffles complete
 question groups and standalone questions as units within each section. Sections
 retain their authored order. Members of a shared passage/listening/cloze group
 retain their authored order even when the groups move. With shuffle disabled,
@@ -359,15 +357,15 @@ algorithm version with the assigned snapshot/attempt so reload, takeover and
 restoration cannot choose a new deal; preserve stable answer IDs. Historical
 versions/attempts continue using their existing section-scoped algorithm and
 seeds. `test_versions.delivery_version` stores this marker: existing standalone
-versions default to `section_v1`; prerelease group snapshots are classified as
-`group_v1` without changing their content or identities. New publications
-explicitly write `group_v1`, whose standalone ordering matches `section_v1`.
+versions default to `section_v1`; group snapshots published before the marker
+existed are classified as `group_v1` without changing their content or identities.
+Every publication writes `group_v1`, whose standalone ordering matches `section_v1`.
 Rollback refuses to remove the marker while group-aware snapshots exist.
 A choice member with semantic references to its option labels declares
 `optionOrder: fixed`; assignment with option shuffling is rejected for that member.
 Other members use `shuffle`; this never changes the member order inside a group.
 
-### 7.3 Word milestone group graph (contract foundation, not yet enabled)
+### 7.3 Question groups
 
 `QuestionGroup` owns ordered members and materials, optional rich instructions,
 and explicit recording bindings. A material's gap targets either a choice member
@@ -395,9 +393,9 @@ kind, existence, authorization and deletion locks remain required at persistence
 
 Copying remaps group, question, material, answer, gap and recording identities,
 preserving all grading data, labels, order and content. Immutable media IDs are
-reused through new protected bindings. The teacher-only group API and independent
-bank editor and mixed builder are available on the milestone branch; release
-still requires import and pilot acceptance gates. Relational ownership uses a nullable section owner for each group
+reused through new protected bindings. The group API is the teacher's alone
+(`/teacher/question-groups`, §15); a group is edited in the bank's group editor or,
+inside a test, in the builder. Relational ownership uses a nullable section owner for each group
 (null means an independent bank group) and explicit ownership/order on its member questions.
 Section units distinguish standalone questions from groups. Material gaps and
 media references have relational bindings; cross-group response/playback links

@@ -6,11 +6,10 @@ _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3)
 safe-area padding, and one route outlet that stays mounted at every width. It
 branches at 768px. From 768 the bar holds the destinations beside the logo
 (Home, Classes, Learn since R10 and Grades since R9). Below 768 they are a bottom tab bar
-(Home, Classes, Grades, Me), and a
+(the same four, and Me, which opens Settings), and a
 detail screen (the intro, the result, Settings) swaps the logo for a back arrow
-and its title and hides the tabs. A destination whose module has not shipped is
-absent: Learn, Grades, Messages and the bell in v0.9.0; Grades is on since R9,
-and Learn since R10. Home's item carries a
+and its title and hides the tabs. A destination whose module is off in
+`app/modules.ts` is absent; v1.0 ships with every module on. Home's item carries a
 badge, the papers still to do that close within seven days (DG-82). Since R7
 the bar has a Messages button before the bell, lit while Messages is open, with
 the count of unread messages from `GET /me/summary` (`unreadMessages`); the
@@ -19,15 +18,16 @@ button opens the account menu: Settings, the light or dark theme, Sign out.
 Each page is one centred column with its own maximum width (§12). The focus
 engine has no navigator column and no stored width. `AuthLayout` is the brand frame for sign-in, forgot password, set password, the Google callback, change password and join. The brand panel shows from 900px, except on join and its Joined state, which stay one column at every width. The system pages use `SystemFrame`.
 
-The student's routes are at the root of the student host, and of an origin that serves every page (§5.8); the staff host serves the sign-in pages of this table and none of the rest.
+The student's routes are at the root of the student host, and of an origin that serves every page (§5.8); the staff host serves the sign-in pages of this table and none of the rest. `quizzivy.com` is not the app: its pages are §9.1's. Every page names the browser's tab after itself.
 
 | Route | Layout | Key behaviour |
 |---|---|---|
 | `/join`, `/join/:code` | Auth (one column) | §6.2: inline preview, then Joined. Every failed lookup shows one plain message, with no hint about which classes exist. `/join/:code/confirm` redirects to `/join/:code`. While the centre has joining by code off, it says so in place of the form (§6.2). |
 | `/login` | Auth | Password form + "Tiếp tục với Google". One message for an unknown email, a wrong password and a disabled account; a 429 shows the server's message. In a join context the subtitle names the class and a successful sign-in continues the join. The page follows the centre's answer (`GET /public/organization`, §5.6): the password form only while password sign-in is on, the Google button only while Google is on and configured, a line saying no way in is available when neither is, and the class-code link only while joining by code is on. |
+| `/auth/google/callback` | Auth | Where Google sends the browser back (§5.3), on each host. It finishes the sign-in, the join or the linking that started it and goes on; a refusal says so with a way back to `/login`. |
 | `/forgot-password` | Auth | Static help (§5.4). |
 | `/set-password` | Auth | §5.4: the page an emailed link opens. It reads `#token=` from the address, removes it with `history.replaceState` before any request, then asks `checkSetPasswordLink`. Checking is a skeleton; a valid link names the account ("Đặt mật khẩu cho {email}") above a new and a confirm password with the §5.4 rules; an invalid one shows one message, whatever the reason, and a way to the sign-in page; while password sign-in is off it says to sign in with Google. Success enters the session and goes to the account's home. |
-| `/` | Student | Home. A greeting for the time of day and one line about what is next. The resume card for the attempt in progress that closes soonest; "Tiếp tục làm bài" resumes it at once. A flexible attempt's card (F1) says it is in progress and counts minutes only in the last hour before its close. Coming up: every other paper still to do, each row a link to its intro, with a pill (in progress, due today or tomorrow inside 24 hours, open now, opens …). Recent results, newest first: the score if allowed, "being graded" or "submitted", each a link to its result; since R9 the newest three, since Grades lists them all. No filters. Only the intro starts the clock. A student in no class with nothing assigned is offered the Join dialog (§6.2). |
+| `/` | Student | Home. A greeting for the time of day and one line about what is next. The resume card for the attempt in progress that closes soonest; "Tiếp tục làm bài" resumes it at once. "Hôm nay" (T-R11.21), from `getStudentWeek`: today's classes, a cancelled one struck through, and the tests that close today, which are then not repeated under Coming up; it is absent on a day with neither and when the week cannot be read, a test that has closed since leaves it unless it is still being taken, and the line under the greeting counts both. A flexible attempt's card (F1) says it is in progress and counts minutes only in the last hour before its close. Coming up: every other paper still to do, each row a link to its intro, with a pill (in progress, due today or tomorrow inside 24 hours, open now, opens …). Recent results, newest first: the score if allowed, "being graded" or "submitted", each a link to its result; since R9 the newest three, since Grades lists them all. No filters. Only the intro starts the clock. A student in no class with nothing assigned is offered the Join dialog (§6.2). |
 | `/assignments/:id` | Student | Intro: class and title, three facts (time limit, questions, attempts used of allowed), and "Trước khi bắt đầu": **the rules stated plainly**, generated from the stored policy and dates (availability, the timer, fullscreen, copy and paste, leaving, the audio plays per §11.4, what the result shows). "Bắt đầu làm bài" asks "Bắt đầu ngay?" first; "Tiếp tục làm bài" resumes at once. A test not yet open, closed or with no attempts left says so in the button's place. A start the server refuses says why above the button: `409 MAINTENANCE_SCHEDULED`, for a strict start that would run into a maintenance window, or a flexible one while a window is under way (§13.9), with the server's message. When the teacher wrote a note for the students, it is drawn between "Trước khi bắt đầu" and the button: the teacher's initials, "Ghi chú từ {name}" and the text, as plain text with its line breaks; with no note nothing is drawn. The score sentence says "sau khi nộp bài" for a result released on submit and "sau khi bài đóng" for one released after the close. Under a flexible assignment (F1) the time-limit fact reads "Không tính giờ", the timer's rule says the student may stop and come back, on another device too, before the close, and that a paper not handed in is handed in then (§10.2), and the start dialog and the line under the button name the close. |
 | `/attempts/:id` | Focus | The engine (below). §10, §11.3. |
 | `/attempts/:id/result` | Student | The summary card (the score ring if allowed, the class, the title, one sentence on where grading stands), tiles, then every answer honoring `review.*`, with the transcript if `showTranscriptAfterSubmit`. While answers wait for the teacher the ring shows the score so far and the tiles say what waits. Once every answer is marked, a paper whose essays all carry a band (`score.band`) reads "6.0 · band" on the ring, an arc of the band out of 9, and the sentence names the grader ("Graded by {name}." from `score.gradedBy`, else "Graded by your teacher.") and names the criterion with the highest band when one leads alone. Tiles follow one rule behind `showScore`, the first match winning: a paper made of one essay with a rubric shows a tile per criterion with its band; else two or more parts show a tile per part; else questions naming two or more skills show a tile per skill, counting the questions that name one; else no tiles (topic tiles have no model, DG-85). When the paper's only hand-graded answer has a comment, the comment shows in a callout under the summary, titled with the grader's name when sent, and leaves its answer (DG-84); otherwise comments stay on their answers. A banded essay reads its band in place of its points, with each criterion's band under the answer unless the tiles show them; a matching lists each item with the choice given, and with `showCorrectAnswers` strikes the wrong ones and gives the right choice of each item missed. Home's Recent results show a banded paper's band, "6.0". A line names what the policy hides. A result released after the close is withheld until then: the ring is a lock, no score, mark, answer key, explanation or grader's comment is sent, and the line and the summary say when it is released (`releasesAt`). When the server sends `classAverage`, one muted line under the summary sentence reads "Điểm trung bình của lớp: {n}%." Filters All / Wrong / Waiting: Wrong only when scores are shown, Waiting only when something waits; an empty filter says so and offers all questions. The phone header reads "Kết quả". |
@@ -51,6 +51,8 @@ Shared:
 
 - `/change-password` (§5.4).
 - `/403`, and the 404 page for any unknown route.
+- Something removed (T-R11.18). A page that opens one thing by its address answers a 404, or an id that could not be one, with a card inside the app, the bar and the tabs in place: it is not there, or not the reader's to see, with the way back to its list and no retry.
+- A page whose code did not load (T-R11.16). The card that says Quizzivy was updated shows only when `/version.json` names another build. Otherwise the page says that it could not be loaded, inside the app, with "Thử lại", and opens by itself when the connection is back.
 - The unexpected-error page, with a copyable error ID (the server's `requestId` when there is one).
 - The maintenance page.
 
@@ -208,6 +210,20 @@ is one screen ("A cloze" below).
   or the drawer. None acts in a text field or another control
   that owns the key, with Ctrl, Alt or the command key held, while a dialog or
   the question sheet is open, or on a locked paper.
+
+### 9.1 The landing site's pages
+
+`quizzivy.com`, a site of its own (§5.9), drawn in `docs/design/deck/proposals/R11 Landing.dc.html` and `R11 Privacy and Status.dc.html`. It reads its page from the address, without a router. Vietnamese comes with the page and English on the first switch, from strings of its own (`features/landing/locales/`); the language and the theme are kept on the device, for this site alone. Its words say what the product has, and nothing it promises is missing from the product.
+
+| Address | Page |
+|---|---|
+| `/` | The Landing. The header (three links into the page, EN and VI, the theme, "Đăng nhập" with the student's and the staff's host, "Đăng ký tư vấn"); below 960px a menu holds what the header has no room for. The hero with a photo and the join box, which follows §6.1's rules and opens `/join/<code>` on the student host. How it works in four steps, three rows on what it does, the band on fair tests, the consultation form, five questions, and the footer with the centre's lines. A quote of a student or a parent needs that person's recorded consent; there is none yet, so there is no such section (O-R11.2). |
+| `/privacy` | The privacy notice, version `2026-11`: what the form asks for and why, where it is kept, for how long (12 months) and how to have it removed. It can be printed. |
+| `/status` | Whether the service is up, from `GET /public/status`: checking, all normal, an update planned, being updated, or could not check. It asks once on opening and again only on "Kiểm tra lại". |
+| any other | A not-found page with the way back to `/`. |
+
+- **The form** asks for a name, a phone number, what the person is interested in, for whom, and the best time to call, and a box to tick that links to the notice. It names one mistake at a time. It sends `POST /public/leads` and then thanks the person whatever became of the request (§6.5); being told to wait and a failure each have words of their own, and what was typed stays.
+- **Who is told.** Each address in `leadRecipients` (§5.6) gets an email with the given name, the interests, for whom and the best time, and a link to `/admin/leads/:id`. It never carries the phone number: the person agreed to a call, not to their number in several inboxes.
 
 _Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-08-Screens-and-Routes-Teacher) · [Next](Spec-10-Integrity-Monitoring)_
 

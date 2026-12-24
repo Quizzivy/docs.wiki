@@ -1,17 +1,17 @@
-_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-16-Delivery-Phases) · [Next](Spec-18-Working-Agreement-for-the-AI-Agent)_
+_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-16-How-It-Was-Delivered) · [Next](Spec-18-Working-Agreement-for-the-AI-Agent)_
 
 ## 17. Decisions taken inside the answers — worth a second look
 
 All original open questions are closed. These sub-decisions were made while implementing the answers, and are the ones most likely to want changing.
 
-1. **Self-join is Google-only** (§6.3). Password self-signup needs verified email, which needs an email provider. If Thuong wants that in v1, add Resend/SES and an `email_verifications` table — the join flow itself is unchanged. *Decide before Phase 1.*
+1. **Self-join is Google-only** (§6.3). Password self-signup needs a verified email. The product sends email since R5, so what is left is the verification: an `email_verifications` table, its message and its page. *Non-blocking; the pilot will say whether a first class includes children with no email address, which is another question ([`docs/plan/82-after-v1.md`](Plan-82-After-V1), T-V11.11).*
 2. **No admin approval queue for self-join** (§6.5). Rotate-and-remove is judged sufficient for a small practice. If enrolments become high-volume or a code leaks in practice, add a `pending` membership state. *Non-blocking.*
-3. **mp3 and m4a only** (§11.1). Covers every current browser with no transcoding. Adding `.ogg`/`.wav` means a transcoding pipeline or a Safari support matrix. *Decide before Phase 2.*
-4. **Cloud AI processing is on for the assistant's features** (D19), **with per-feature minimisation** (D20) **and a pool-constrained budget** (D21), decided by Thuong on 2026-10-10. The provider is Anthropic's API. Each feature sends only what it needs and none sends a student's name, email or id (§15). The centre's $200 a month is a hard stop that only credits an Admin adds can lift, and the product bills nobody (§13.10). Removing `ANTHROPIC_API_KEY` turns the assistant off and changes nothing else. *Two pieces stay open and block nothing: the student-facing sentence about cloud processing on the Test intro waits for Thuong's wording and is not built, and the provider account's data-retention setting is his to confirm before the key is set in production ([`docs/plan/70-redesign-overview.md`](Plan-70-Redesign-Overview) §10).*
+3. **mp3 and m4a only** (§11.1). Covers every current browser with no transcoding. Adding `.ogg`/`.wav` means a transcoding pipeline or a Safari support matrix. *Kept through v1.0; nobody has asked.*
+4. **Cloud AI processing is on for the assistant's features** (D19), **with per-feature minimisation** (D20) **and a pool-constrained budget** (D21), decided by Thuong on 2026-10-10. The provider is Anthropic's API. Each feature sends only what it needs and none sends a student's name, email or id (§15). The centre's $200 a month is a hard stop that only credits an Admin adds can lift, and the product bills nobody (§13.10). Removing `ANTHROPIC_API_KEY` turns the assistant off and changes nothing else. *Two pieces stay open and block nothing: the student-facing sentence about cloud processing on the Test intro waits for Thuong's wording and is not built, and the provider account's data-retention setting is his to confirm ([`docs/plan/70-redesign-overview.md`](Plan-70-Redesign-Overview) §10). Both belong to the work on learners' data (T-V11.10).*
 
 ---
 
-_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-16-Delivery-Phases) · [Next](Spec-18-Working-Agreement-for-the-AI-Agent)_
+_Section of [Quizzivy — Frontend Portal & Data Model Specification](Spec-v0-3) · [Previous](Spec-16-How-It-Was-Delivered) · [Next](Spec-18-Working-Agreement-for-the-AI-Agent)_
 
 
 ---

@@ -907,6 +907,8 @@ Quizzivy/sdk#61. The assignments a deleted unit or lesson closes and detaches ca
   audit row holds the old and the new close. Its file is `extend_windows_rule.go`: a name ending in
   `_windows.go` builds on Windows alone.
 - Home's Recent activity and the counts of answers to grade keep course lessons, as Grading does.
+- The web names the course and the lesson on the assignments list and on the assignment, and locks its
+  timing and window, since Quizzivy/web#290 (T-R11.15): this task had built them in the server only.
 
 ---
 

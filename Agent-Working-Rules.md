@@ -15,7 +15,7 @@ adds what is specific to it.
 |---|---|
 | `Quizzivy/sdk` | `api/openapi.yaml` (the source), `api/testdata/`, `api/catalogs/`, `sdk/` |
 | `Quizzivy/api` | `server/`, `migrations/`, `seed/`, `docker/`, `docs/setup/`, the root `Makefile`, `Dockerfile` and `docker-compose.yml`; a pinned copy of `api/openapi.yaml` (`api/sdk-version`) |
-| `Quizzivy/web` | `web/`, `docs/design/` (the deck), `scripts/check-design-deck.mjs`; its CI and deploy are in [`docs/ci.md`](Setup-Web-CI) and [`docs/deploy.md`](Setup-Web-Deploy) |
+| `Quizzivy/web` | `web/`, `docs/design/` (the deck and its proposal pages); its CI and deploy are in [`docs/ci.md`](Setup-Web-CI) and [`docs/deploy.md`](Setup-Web-Deploy) |
 | `Quizzivy/docs` (this one) | [`docs/quizzivy-spec-v0.3.md`](Spec-v0-3), [`docs/quizzivy-word-import-spec.md`](Word-Import-Spec), `docs/plan/`, `docs/team/`, the wiki build, the project sync |
 
 A path below means that path in the repository that holds it. Where a section
@@ -23,34 +23,23 @@ describes a command (`make dev`, `make gen`) or CI, it now runs in that
 repository, and its README and `AGENTS.md` say how; where they and this file
 disagree about the mechanics, theirs is current.
 
-## Redesign in progress (Phase R)
+## What was built, and what comes next
 
-The product is being rebuilt to a new design deck, release by release
-([`docs/plan/70-redesign-overview.md`](Plan-70-Redesign-Overview)). Until the programme ends, some rules in
-this file describe the code as it is and name the release that changes them.
+The product was rebuilt to a design deck release by release, R1 (v0.7.0) to R11 (v1.0.0)
+([`docs/plan/70-redesign-overview.md`](Plan-70-Redesign-Overview)). That programme is complete with v1.0.0, and
+[`docs/plan/82-after-v1.md`](Plan-82-After-V1) is the plan from there. What it leaves in force:
 
-- **In effect now:** `docs/design/deck/` is the single source of truth for the
-  UI. The old mockups and their board ids (A-, F-, G-, S-, E-, B-) are gone; do
-  not cite them. Deliberate departures from the deck are in
-  [`docs/design/gaps.md`](Design-Gaps).
-- **Since R1** (v0.7.0) the deck's tokens, Be Vietnam Pro and the primitives
-  are in. Since T-R5.30 the deck's geometry (control heights, radii, badge and
-  card shapes) is the primitives' only geometry, with no scale attribute on any
-  root. The student app and the take-test engine follow the theme since R3
-  (v0.9.0). Since R4 (v0.10.0) every teacher screen renders in
-  `TeacherLayout` and follows the theme; the v0.7.0 `AdminLayout` and
-  `useForcedLightTheme` are gone (T-R4.48), and R5's `AdminLayout` (T-R5.20) is
-  the Admin console's shell. `web/public/boot.js` applies the theme and language before paint,
-  since the CSP allows no inline script. Do not restyle a screen ad hoc ahead
-  of the release that rebuilds it.
-- **Since R2** (v0.8.0) permissions, not paths, gate the API, repositories
-  scope rows to their owner, and teaching operations are under `/teacher/*`
-  ("Authentication and authorization" below).
-- **R4** moved the teacher web routes from `/admin/*` to `/teacher/*` (T-R4.5);
-  an old `/admin/*` bookmark that is not a route of the Admin console redirects
-  to the same path under `/teacher`. **R5** builds the console at `/admin`:
-  T-R5.20 is its shell and route tree, and each destination has its page since
-  T-R5.21 took the Overview over from the last placeholder.
+- `docs/design/deck/` in `Quizzivy/web` is the source of truth for the UI, and the pages under its
+  `proposals/` for what was drawn after it. Deliberate departures are in [`docs/design/gaps.md`](Design-Gaps). The
+  old mockups and their board ids (A-, F-, G-, S-, E-, B-) are gone; do not cite them.
+- The deck's tokens and geometry (control heights, radii, badge and card shapes) are the
+  primitives' only ones, and every screen follows the theme. A screen is not restyled on its own: a
+  change to its look is a proposal page first.
+- Four addresses: `quizzivy.com` is the landing site, `my.quizzivy.com` the students' host,
+  `portal.quizzivy.com` the staff's, and `api.quizzivy.com` the API (spec §5.8, §5.9).
+- Permissions, not paths, gate the API ("Authentication and authorization" below). An old
+  `/admin/*` bookmark that is no route of the Admin console redirects to the same path under
+  `/teacher`.
 
 ## Sources of truth, in order
 
@@ -207,7 +196,7 @@ module:
 | `core/adapters` | platform clients behind module ports (`Google`, `AudioProbe`, and `AI`, the Anthropic client behind the ai module's `Completer`), one module's handlers behind another's port (`Media`, `MediaKinds`, and `ai_reads.go`: the tests, questions, attempts and identity reads the AI operations take), and `Principals`: the access module's `ResolvePrincipal` as `httpx.PrincipalResolver`. `adapters.NewAI` returns a nil `Completer` without the key, and every AI operation then answers `501 AI_OFF` and `GET /public/status` says `ai: false`, as media does without storage; `PDFPages` draws a scan's pages for the worker's AI reader; `ContentTransfer` moves a user's classes, tests, questions, question groups, media and assignments in one transaction; `LogoStore` and `LogoChecker` (through `imagesafe`) are the organization's logos; `ExportTable` and `UserImportTables` write and read a table through `tabular`, and `UserImportBudget` is the outbox's daily allowance |
 | `core/router` | `Deps`, whose `Principals` resolves who a request acts as for the permission and docs gates (`New` refuses a nil one), `Modules`, the `Server` composite embedding every module's `http` type, `New` (middleware order, `/livez`, `/healthz`, `/docs`), `RateLimits` (per address or body field) and `PrincipalRateLimits` (per signed-in user) for contract operations, and `ServiceRateLimits` for the routes beside it |
 | `core/jobs` | background commands (`PruneRefreshTokens`, whose 24-hour tick also runs `Housekeep`, the daily housekeeping whose steps `core/housekeeping.go` assembles, `PruneNotifications`, `RunEmail`, which sends the outbox in the API and in the worker, and `ReleaseStaleAiReservations`, which runs only when the provider is configured) |
-| `core/maintenance` | the operator's commands `cmd/maintenance` runs as `quizzivy_maintenance` (`MAINTENANCE_DATABASE_URL`, never set on the API): `retention-sweep`, which `.github/workflows/retention-sweep.yml` runs nightly, `retain-integrity`, `anonymize-user`, the maintenance windows, `rekey-join-codes`, `ai-credits` and `ai-reservations-sweep`; writes are dry runs until `-apply`, and the role holds what `00139_grant_maintenance_role.sql` grants, so a command that needs more grants it in its own migration |
+| `core/maintenance` | the operator's commands `cmd/maintenance` runs as `quizzivy_maintenance` (`MAINTENANCE_DATABASE_URL`, never set on the API): `retention-sweep`, which a timer on the server runs nightly ([`docs/setup/operations.md`](Setup-Operations)), `retain-integrity`, `anonymize-user`, the maintenance windows, `rekey-join-codes`, `ai-credits` and `ai-reservations-sweep`; writes are dry runs until `-apply`, and the role holds what `00139_grant_maintenance_role.sql` grants, so a command that needs more grants it in its own migration |
 | `platform/httpserver` | the HTTP server, its timeouts and graceful shutdown |
 
 A new module is wired in `wiring/<module>.go`. An optional dependency stays a
@@ -248,7 +237,9 @@ web/               quizzivy-web
                    editor, features/learn the student's Learn, Course, Lesson and Flashcards
                    pages and Home's Practice card, and features/learning the teacher's
                    Assign dialog, class table and class progress, which word lists and
-                   courses share (R10); lib/i18n/schedule.ts is the one
+                   courses share (R10); features/landing is quizzivy.com, a build of its
+                   own that imports nothing of the app's entry, and features/leads the
+                   Admin's Consultation requests (R11); lib/i18n/schedule.ts is the one
                    formatter of slots, schedule lines, weeks, days and times for every
                    schedule surface
   tests/           units/ integration/ e2e/ support/ -- see web/tests/README.md
@@ -293,8 +284,9 @@ server/            Go module `quizzivy`: a modular monolith
   gen/openapi/       generated, committed, never hand-edited (gen/contract/ too)
 migrations/        goose, forward-only, 00001…
 seed/              seed data — never in a migration
-docs/plan/         the plan; 20-data-model.md is the schema authority; 70–81 are Phase R
-docs/design/deck/  the design deck, pinned by MANIFEST.sha256 (scripts/check-design-deck.mjs)
+docs/plan/         the plan; 20-data-model.md is the schema authority; 70–81 are
+                   Phase R, 82 what comes after v1.0
+docs/design/deck/  the design deck; pages drawn here since are in its proposals/
 ```
 
 A vertical slice is one `web/src/features/<name>/`, one
@@ -531,8 +523,9 @@ Seven local-dev facts worth not rediscovering:
   `RESEND_WEBHOOK_SECRET` (the webhook's signing secret) is read by the API
   only; without it bounces and complaints are not received.
 - **Without Resend, email lands in a directory.** Without
-  `RESEND_API_KEY`, `EMAIL_FROM` and `APP_URL` (production refuses to start
-  without them), every message, a set-password
+  `RESEND_API_KEY` and `EMAIL_FROM` (production refuses to start without
+  them, and without the web hosts' `STUDENT_APP_URL` and `STAFF_APP_URL`,
+  which the links are built from), every message, a set-password
   link included, is a JSON file under `EMAIL_SINK_DIR` (default
   `tmp/email-sink`, relative to the process: `server/tmp/email-sink` under
   `make dev`). Without `SECRETS_KEY` a message that carries a secret cannot be
@@ -611,14 +604,26 @@ that are about the two halves meeting: E2E 1a uploads a real mp3 so §11.1's
 sniff, size check and duration probe run rather than being mocked. Adding a case
 there needs a reason of that kind; the default is `pnpm e2e`. A live spec that
 waits on real time (E2E 5's one-minute deadline) is in the `slow` project
-instead, `pnpm e2e:slow`, which the Slow tail workflow runs nightly and on a pull
-request into `main` ([`docs/setup/ci.md`](Setup-CI)).
+instead, `pnpm e2e:slow`, which the Slow tail workflow runs nightly and by hand, and no
+pull request waits for ([`docs/ci.md`](Setup-Web-CI) in web).
 
 It needs `make up`, `make migrate`, `make seed`, and the API on :8080 with
 `http://localhost:4173` in `CORS_ALLOWED_ORIGINS`. Kill any leftover `vite
 preview` before re-running: `reuseExistingServer` is on outside CI, so
 Playwright reuses it and serves the build that server started with -- which
 looks exactly like your fix not working.
+
+**Four suites guard the whole product, and none is told about a new page by itself** (R11). A new
+route, limit or open operation gets its line in the one it belongs to, in the same PR:
+
+- `a11y.spec.ts` and `a11y.live.spec.ts` scan the pages with axe (WCAG 2.2 A and AA, both themes)
+  and fail on any finding; `keyboard.spec.ts` goes through the main journeys without a pointer.
+- `web/bundle-budgets.json` holds what each route may download, and `bundle-budget.test.ts` builds
+  the app and checks it. Raising a budget is a decision of its own, not part of a feature.
+- `ratelimit_walk_test.go` drives every limit past each of its windows. It reads the two registries,
+  so a new limit is covered by being there.
+- `testdata/public_responses.golden` lists every status, header and field of the open operations. A
+  line added there is the leak review, and is argued in the PR.
 
 ## CI
 
@@ -650,11 +655,13 @@ integration. A release ships sdk first, then api, then web (each repository's
 
 - One task from a phase file = one branch = one PR: `feature/t-<phase>-<n>-<slug>`
   off `develop`.
-- Phase R tasks are `T-R<k>.<n>` on `feature/t-r<k>-<nn>-<slug>`, off the
-  release's integration branch `work/redesign-r<k>`, which is cut from `develop`
-  and merged back `--no-ff` when the release is complete. D4 runs the same way
+- Phase R's tasks were `T-R<k>.<n>` on `feature/t-r<k>-<nn>-<slug>`, off the
+  release's integration branch `work/redesign-r<k>`, which was cut from `develop`
+  and merged back `--no-ff` when the release was complete. The tasks after v1.0
+  are `T-V11.<n>`, `T-V12.<n>`, `T-OPS.<n>` and `T-DEC.<n>`, each an issue on the
+  board ([`docs/plan/82-after-v1.md`](Plan-82-After-V1)). D4 ran the same way
   under its own names: `T-D4.<n>` on `feature/t-d4-<nn>-<slug>`, off
-  `work/deck-d4`. E1 (the escalation release of 2026-10-14) runs the same way:
+  `work/deck-d4`. E1 (the escalation release of 2026-10-14) did too:
   `T-E1.<n>` on `feature/t-e1-<nn>-<slug>`, off `work/escalation-e1`.
 - A release is `release/<version>` → `main` → back-merge to `develop`. Merging to
   `main` deploys to production.
@@ -686,8 +693,8 @@ disagree, [`docs/design/gaps.md`](Design-Gaps) says which wins and what to build
 Colours come from CSS variables / Tailwind tokens, never hard-coded. The deck's
 palette is a teal-grey neutral scale, a charcoal primary, the lime brand accent
 (`--accent-c`, with soft and ink tones) for progress, counts and current
-states, and semantic success, warning, danger and info tones. Dark mode is in
-scope from R1: components read tokens and never branch on the theme. The
+states, and semantic success, warning, danger and info tones. Every page has a
+dark theme: components read tokens and never branch on the theme. The
 exceptions to "no hard-coded colour" are provider marks that identify the
 provider: `GoogleMark` on a button that hands the user to Google, and the
 deck's Google G that marks a Google sign-in in the admin Users table. Do not
@@ -821,7 +828,8 @@ pages: its English is the `en` string, and the `vi` string is ours to write.
 Design for longer Vietnamese strings; avoid fixed-width labels.
 
 The web's strings are split by surface, `web/src/lib/i18n/locales/{vi,en}/{common,auth,student,teacher,admin}.json`
-(T-R11.12a): a new key goes in the file of the route tree that renders it, and in `common` when the
+(T-R11.12a), and the landing site has two files of its own, `web/src/features/landing/locales/{vi,en}.json`:
+a new key goes in the file of the route tree that renders it, and in `common` when the
 entry chunk or two audiences render it (a student's screen and a teacher's, say). A key only the
 teacher and the Admin console render goes in `teacher`. `tests/integration/i18n-surfaces.test.ts`
 names the file a misplaced key belongs in.
@@ -931,7 +939,7 @@ or a lesson (`app.course_lessons.media_asset_id`, and
 attempt is live, it asks the courses module through `ports.LessonGate` and answers
 `409 LESSON_LOCKED` when the lesson is not open to the student. An assignment
 without a course never reaches the gate, and a live attempt resumes whatever the
-gate would say. With no gate wired, a lesson's test is locked, never open. R-13 in
+gate would say. With no gate wired, a lesson's test is locked, never open. R-14 in
 [`docs/plan/30-risks.md`](Plan-30-Risks) says why.
 
 Five tests are canaries. If one starts failing, something load-bearing broke —
@@ -985,9 +993,10 @@ a stated default, in which case build the default and move on.
 
 When a decision changes, edit the spec section and record the change in the
 spec's changelog (§18), then correct the affected plan file. A plan that
-disagrees with what was built is worse than no plan. In Phase R, the spec, this
-file and the plan change in the release that changes the behaviour, never
-batched at the end.
+disagrees with what was built is worse than no plan. The spec, this file and the
+plan change in the release that changes the behaviour, never batched at the end:
+v1.0's reading of all of them against the code (T-R11.14) found what each release
+had left behind, and is not a habit to rely on.
 
 **The spec's version is numbered at release, not per PR.** On an integration
 branch (`develop`, `work/**`) a task PR never edits the version line. It adds its

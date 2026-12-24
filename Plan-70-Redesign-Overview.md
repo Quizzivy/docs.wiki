@@ -6,6 +6,10 @@ capability the deck draws. Release files are [`71-r1.md`](Plan-71-R1) … [`81-r
 [`74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update) for the deck update between R4 and R5; groundwork (R0) is recorded here.
 Design requests are in [`docs/design/gaps.md`](Design-Gaps).
 
+**Complete with v1.0.0** (T-R11.14, 2026-12-24). Every release of §2 is built; §9 and §10 say how the
+risks and the open questions ended. What comes next is [82-after-v1.md](Plan-82-After-V1). The
+decisions of §1 and the access model of §4 stay in force.
+
 Where this file and a release file disagree, this file wins until the release file is corrected.
 Where either disagrees with the spec, the spec wins and the plan is corrected (AGENTS.md).
 
@@ -24,15 +28,15 @@ Where either disagrees with the spec, the spec wins and the plan is corrected (A
 | D7 | Rollout | Phased releases. Production stays coherent between them: no console is half old, half new. |
 | D8 | Integrity | Follow the deck: flags, "Flagged", the red timer under five minutes, "Your teacher has been told", the wizard's defaults. The calm-integrity rule in AGENTS.md and spec §10/§12 is rewritten. |
 | D9 | Email | Resend over its HTTP API (`RESEND_API_KEY`), sending domain `quizzivy.com` verified by DNS, open and click tracking off. From R7, Resend's Svix-signed webhook reaches the open operation `POST /public/email-events` (`RESEND_WEBHOOK_SECRET`). Hard bounces (`email.bounced` whose `bounce.type` is `Permanent` or absent) and complaints add the address to `app.email_suppressions` when an outbox row or an account holds it, and the dispatcher closes every due row to a listed address as failed (`SUPPRESSED`) instead of sending it (T-R7.15). |
-| D10 | Landing | On the apex `quizzivy.com`, from the same web build and Pages project, as a lazy public route at `/`. Signed-in visitors go to their console. The app keeps working at `app.quizzivy.com`. |
+| D10 | Landing | On the apex `quizzivy.com`, from the same web build and Pages project, as a lazy public route at `/`. Signed-in visitors go to their console. The app keeps working at `app.quizzivy.com`. **As built** (the owner, 2026-11-13 and 2026-11-15): a build and a Pages project of its own, with no session, so a signed-in visitor sees the Landing like anyone; the app is on `my.quizzivy.com` for students and `portal.quizzivy.com` for the staff ([`81-r11.md`](Plan-81-R11), "Built ahead of v1.0"; spec §5.8, §5.9). |
 | D11 | Copy | We write Vietnamese first and English from the deck (only Landing and Splash carry vi). Thuong reviews the new keys per PR. |
 | D12 | Add student | A new matrix row, **Create student accounts** (Admin and Teacher). A teacher creates students into their own classes. |
 | D13 | Admin rows | The People and System rows may be granted to any role, under the **subset rule** (§4.3). |
 | D14 | Assistant | Attached per class (class staff); hidden from role pickers until the deck draws it (DG-04). |
 | D15 | Credentials by email | A one-time set-password link valid 24 hours. A password never sits in an inbox. |
-| D16 | Retention | The Admin retention settings drive `cmd/maintenance retention-sweep`, run nightly at 03:00 ICT by the GitHub Actions workflow `retention-sweep.yml` as the `quizzivy_maintenance` role. Its credential lives in the GitHub environment `production-maintenance`, never with the API. Runs are audited as System, and a scheduled run applies only once `RETENTION_SWEEP_ENABLED` is set after a reviewed dry run. Every `cmd/maintenance` command runs as that role, and a release that adds or widens a command grants exactly what it needs in its own migration. "Delete disabled accounts" anonymises (the O-23 method). Supersedes O-23. As built (T-R5.17a): the schedule is `0 20 * * *` UTC; a manual run is a dry run unless its `apply` input is ticked, and `RETENTION_SWEEP_ENABLED` is a repository variable. `scripts/provision-db.sh` creates the role (`LOGIN`, `CONNECTION LIMIT 2`, no `CREATEDB` or `CREATEROLE`); `00139_grant_maintenance_role.sql` fails without it and grants it, column by column, what the commands read and write, never `UPDATE` or `DELETE` on `audit_log`, and adds the trigger `users_maintenance_guard`, which lets the role update an account only to leave it anonymised; `privileges_test.go` pins the grants. A run's audit entries have no actor and carry `databaseRole`. |
+| D16 | Retention | The Admin retention settings drive `cmd/maintenance retention-sweep`, run nightly at 03:00 ICT by the GitHub Actions workflow `retention-sweep.yml` as the `quizzivy_maintenance` role. Its credential lives in the GitHub environment `production-maintenance`, never with the API. Runs are audited as System, and a scheduled run applies only once `RETENTION_SWEEP_ENABLED` is set after a reviewed dry run. Every `cmd/maintenance` command runs as that role, and a release that adds or widens a command grants exactly what it needs in its own migration. "Delete disabled accounts" anonymises (the O-23 method). Supersedes O-23. As built (T-R5.17a): the schedule is `0 20 * * *` UTC; a manual run is a dry run unless its `apply` input is ticked, and `RETENTION_SWEEP_ENABLED` is a repository variable. `scripts/provision-db.sh` creates the role (`LOGIN`, `CONNECTION LIMIT 2`, no `CREATEDB` or `CREATEROLE`); `00139_grant_maintenance_role.sql` fails without it and grants it, column by column, what the commands read and write, never `UPDATE` or `DELETE` on `audit_log`, and adds the trigger `users_maintenance_guard`, which lets the role update an account only to leave it anonymised; `privileges_test.go` pins the grants. A run's audit entries have no actor and carry `databaseRole`. **Since the move to the VPS** the nightly run is a timer on the box and not a workflow, at the same hour, with the credential and the switch in the box's configuration (Quizzivy/infra, `docs/vps.md`). |
 | D17 | Messages | Direct messages are readable by their participants only. Admins see counts, never contents. |
-| D18 | Leads | A consent checkbox and a privacy notice (Decree 13/2023); leads kept 12 months. |
+| D18 | Leads | A consent checkbox and a privacy notice (Decree 13/2023; as built, Law No. 91/2025/QH15, in force since 2026-01-01); leads kept 12 months. |
 
 Decided by Thuong on 2026-10-10 for the AI assistant the design team's v2 export draws
 ([`74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update), section G):
@@ -61,12 +65,12 @@ As built (D4, T-D4.30 to T-D4.33; spec v0.99): with `ANTHROPIC_API_KEY` unset ev
 | R5 | v0.12.0 | Admin console and email; the AI credits page on D4's operations; the `/admin` alias removed (T-R5.36) | [`75-r5.md`](Plan-75-R5) |
 | R6 | v0.13.0 | Question types and scoring | [`76-r6.md`](Plan-76-R6) |
 | R7 | v0.14.0 | Collaboration: sharing, messages, email notifications | [`77-r7.md`](Plan-77-R7) |
-| F1 | v0.14.x (decided 2026-11-17, the owner, after a teacher's request) | Assignment modes: strict (the time limit and the teacher's action on leaving, as before) and flexible (the deadline is the close, a student may stop and resume, integrity recorded and the teacher told, no action on the attempt). Additive contract, one migration; after v0.14.0, before R8 | [`77f-f1-assignment-modes.md`](Plan-77f-F1-Assignment-Modes) |
+| F1 | v0.14.1 (decided 2026-11-17, the owner, after a teacher's request) | Assignment modes: strict (the time limit and the teacher's action on leaving, as before) and flexible (the deadline is the close, a student may stop and resume, integrity recorded and the teacher told, no action on the attempt). Additive contract, one migration; after v0.14.0, before R8 | [`77f-f1-assignment-modes.md`](Plan-77f-F1-Assignment-Modes) |
 | R8 | v0.15.0 | Schedule: sessions, calendar, attendance, terms | [`78-r8.md`](Plan-78-R8) |
-| F2 | v0.15.x (asked for 2026-11-23, the owner, after he could not write to some students) | Messaging: any teacher or admin writes to any enabled student, students still write first only to their own teachers and reply in any thread, and staff write to each other (one-to-one, with files). Additive contract, one migration; after v0.15.0, before R9 | [`77g-f2-messaging.md`](Plan-77g-F2-Messaging) |
+| F2 | v0.15.1 (asked for 2026-11-23, the owner, after he could not write to some students) | Messaging: any teacher or admin writes to any enabled student, students still write first only to their own teachers and reply in any thread, and staff write to each other (one-to-one, with files). Additive contract, one migration; after v0.15.0, before R9 | [`77g-f2-messaging.md`](Plan-77g-F2-Messaging) |
 | R9 | v0.16.0 | Insights: gradebook, reports, student grades | [`79-r9.md`](Plan-79-R9) |
 | R10 | v0.17.0 (shipped 2026-12-21) | Learn: vocabulary and flashcards, courses and lessons | [`80-r10.md`](Plan-80-R10) |
-| R11 | v1.0.0 | Landing, leads, and v1.0 hardening | [`81-r11.md`](Plan-81-R11) |
+| R11 | v1.0.0 | Landing and leads, which shipped ahead of it in v0.13.9 and v0.13.10, and v1.0 hardening | [`81-r11.md`](Plan-81-R11) |
 
 D4's release task (T-D4.18) set the titles of [`75-r5.md`](Plan-75-R5) to [`80-r10.md`](Plan-80-R10), and the versions they
 name, to the ones above (Q29, decided 2026-10-10).
@@ -89,7 +93,8 @@ name, to the ones above (Q29, decided 2026-10-10).
 9. A capability waiting on the deck lands in the first release that starts after the deck draws
    it. Class staff (D14, DG-04) is the case today: until then every release only hides
    Assistant from role pickers, and if DG-04 is still open at T-R11.14 class staff goes on the
-   post-1.0 list (§10).
+   post-1.0 list (§10). It was still open on 2026-12-24: v1.0 hides the role, and class staff is
+   T-V12.8 (Quizzivy/api#201).
 10. D4 follows R4 and comes before R5 (Thuong, 2026-10-04). R4 builds from the deck of record
     as it stands. The v2 export of 2026-10-10, which carries the fourth export, is imported by
     D4's first task, after v0.10.0, and no R4 task is amended to it while R4 is in flight. The
@@ -175,8 +180,9 @@ requests). Neither is a pseudo-key: a role may hold every teaching key and no AI
   `scope.all` reads and edits any teacher's content, classes and people by id, and powers the
   Admin console's cross-teacher views. In the teacher workspace, content lists (tests, bank,
   media, imports, assignments) show the caller's own rows for everyone, admins included;
-  Students and Classes keep `scope.all` lists (DG-53, T-R4.54), and v0.12.0 leaves them so
-  beside R5's Admin Classes and Users (O-R5.5, [`40-open-items.md`](Plan-40-Open-Items)).
+  Students and Classes kept `scope.all` lists (DG-53, T-R4.54) until v0.16.1. Since then every list
+  and total of the teacher workspace holds the caller's own classes only, an Admin's included
+  (O-R5.5, [`40-open-items.md`](Plan-40-Open-Items)).
 - **Pseudo-keys**, evaluated by the middleware, not stored: `self` (any active signed-in user);
   `workspace.teacher` (holds any `content.*`, `teaching.*` or `people.students.*` key);
   `workspace.admin` (holds `people.users.manage`, `people.roles.manage`, `system.audit.read`,
@@ -269,6 +275,11 @@ requests). Neither is a pseudo-key: a role may hold every teaching key and no AI
 
 ## 5. Route trees
 
+> **As it was planned, on one host.** Since v0.13.5 the student's pages are at the root of
+> `my.quizzivy.com` (`/`, `/classes`, `/attempts/:id`, `/join`), and `/teacher/*` and `/admin/*` are on
+> `portal.quizzivy.com`; the Landing is a site of its own. Spec §5.8 has the current table. The API's
+> prefixes below are current.
+
 | Tree | Audience | Shell |
 |---|---|---|
 | `/` | Anyone (signed-in → console) | Landing (R11) |
@@ -331,13 +342,13 @@ No production change; PRs straight to `develop`, riding to production in v0.7.0.
 |---|---|---|
 | T-R0.1 | Import the deck into `docs/design/deck/` with `MANIFEST.sha256`; remove `docs/design/mockups/`; CI Deck job runs `scripts/check-design-deck.mjs`; launch config; `work/redesign-*` in CI triggers | PR #152 |
 | T-R0.2 | PR template: x-permission, isolation test, deck comparison, vi keys | with T-R0.4 |
-| T-R0.3 | Spec rewrite in parts, version bumped per §18: §1–§4; §5–§6; §8–§10, §12; §13, §15, §16. Future capabilities carry "Availability: R<k>" | |
-| T-R0.4 | AGENTS.md (Design, Authentication and authorization, student layout, repository map, six open operations, "Redesign in progress" note); NFR registry; risks; open items (O-23 superseded) | |
+| T-R0.3 | Spec rewrite in parts, version bumped per §18: §1–§4; §5–§6; §8–§10, §12; §13, §15, §16. Future capabilities carry "Availability: R<k>" | done; no such line is left at 1.0 |
+| T-R0.4 | AGENTS.md (Design, Authentication and authorization, student layout, repository map, six open operations, "Redesign in progress" note); NFR registry; risks; open items (O-23 superseded) | done |
 | T-R0.5 | This file and [`71-r1.md`](Plan-71-R1) … [`81-r11.md`](Plan-81-R11) | this PR |
 | T-R0.6 | Design-gap register [`docs/design/gaps.md`](Design-Gaps) | PR #153 |
-| T-R0.7 | Comment sweep: ~108 web files cite old board ids; formatting-only PR | |
-| T-R0.8 | External setup (Thuong): Resend domain DNS; a second Google OAuth redirect URI for the apex; `JOIN_CODE_KEY` and `SECRETS_KEY` as secrets on the previous host; `.env.example`. Later, in each release's checklist: `quizzivy_maintenance` provisioned on the previous database and the GitHub environment `production-maintenance` (R5); `RESEND_WEBHOOK_SECRET` as a secret on the previous host (R7) | |
-| T-R0.9 | Refresh the agent memory notes that point at the old deck | |
+| T-R0.7 | Comment sweep: ~108 web files cite old board ids; formatting-only PR | done |
+| T-R0.8 | External setup (Thuong): Resend domain DNS; a second Google OAuth redirect URI for the apex; `JOIN_CODE_KEY` and `SECRETS_KEY` as secrets on the previous host; `.env.example`. Later, in each release's checklist: `quizzivy_maintenance` provisioned on the previous database and the GitHub environment `production-maintenance` (R5); `RESEND_WEBHOOK_SECRET` as a secret on the previous host (R7) | done, each in the release that needed it; no second redirect URI for the apex, which has no sign-in |
+| T-R0.9 | Refresh the agent memory notes that point at the old deck | done |
 
 ## 8. Verification, every release
 
@@ -345,7 +356,7 @@ No production change; PRs straight to `develop`, riding to production in v0.7.0.
    `make test-api` (unit, integration, e2e; `docker compose up -d db minio`), goose up/down/up,
    `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test:unit`,
    `pnpm test:integration`, `pnpm build`, `pnpm e2e`, `pnpm e2e:content`, and `pnpm e2e:live`
-   when take-test, imports, auth or join changed. `node scripts/check-design-deck.mjs`.
+   when take-test, imports, auth or join changed.
 2. The app beside the deck in the browser: `design-deck` on 5175, the app on 5173 with the API;
    every changed screen at 360, 768, 1024, 1280 and 1440, light and dark, with data shaped like
    the deck's fixtures. Confirm the dev server is not stale; measure with
@@ -359,77 +370,35 @@ No production change; PRs straight to `develop`, riding to production in v0.7.0.
 
 ## 9. Risks
 
-| # | Risk | Mitigation |
-|---|---|---|
-| PR-1 | A teacher sees another teacher's data after R2 | Landed in R2: every teacher repository filters by `access.Scope`, and another teacher's id answers as a missing one (T-R2.12a–f); the isolation suite sends another owner's id into every id a `/teacher/*`, `/app/*` or `/me/*` operation takes, and a scoped uuid without an `x-resource` kind fails the build (T-R2.16, NFR-S17); no UI creates a second teacher before R5 (§2 rule 2) |
-| PR-2 | A role or permission edit escalates privilege | Landed in R2: the subset rule (`access.CanActOn`) on every student write; strict student targets through `app.student_like_roles`; `people.users.manage` for a disable and for resetting or re-addressing a shared student; the `users_last_admin` trigger; grant triggers that keep the hidden keys ungranted and the Student's "Take tests" (T-R2.1, T-R2.2, T-R2.13); `escalation_test.go` with an Admin who takes tests and a custom role per matrix key as targets. R5 adds the role and matrix edits, the sign-in lockout guard and `admin_escalation_flow_test.go` |
-| PR-3 | The rebuilt take-test engine loses work | The five canaries before and after every PR; local drafts read unchanged; live E2E 5–8; deploy outside exam windows |
-| PR-4 | Rolling deploy breaks inserts from the old binary | Expand/contract with fill triggers; the old-binary insert test |
-| PR-5 | The path rename breaks old tabs or drops a rate limit | Landed in R2: the outer `/admin` alias rewrites the 78 v0.7.0 paths, logged `legacy_admin_path` and goes in v0.12.0 (T-R2.8; removed by T-R5.36, #749, after seven days of production logs held none); every rate-limit key moved, and `credential_limits_test.go` fails on a credential-minting operation without a limit (T-R2.7); `ratelimit_contract_test.go` pins every `x-rate-limit` block to the registry (T-R2.15) |
-| PR-6 | Legacy join codes stop working unannounced | Landed in R4: the API replaces every live legacy code once at start-up and tells each class's teacher in the app (T-R4.22, spec §6.1); the release note says so. R5 removed the job and the legacy lookup (T-R5.1, #750) |
-| PR-7 | Polling keeps the previous database awake (it was retired on 2026-11-16; production moved to a VPS on 2026-11-12) | Principal cache; polling stops after idle, not only when hidden; compute hours measured after R4. R7's polling and scheduler and what replaces the measurement on the VPS: [`30-risks.md`](Plan-30-Risks), "PR-7 in R7" |
-| PR-8 | English-only deck leaks English into the product | vi first per PR; `no-hardcoded-strings` and parity tests; a native review before v1.0 |
-| PR-9 | The deck keeps changing under the work | The manifest pins the imported version; re-imports are PRs that say which screens changed |
-| PR-10 | Scope (eleven releases) outruns one developer | Each release is shippable alone; later modules can slip without leaving a console incoherent |
+How each ended is the last column; the programme closed them all on 2026-12-24.
+
+| # | Risk | Mitigation | At v1.0 |
+|---|---|---|---|
+| PR-1 | A teacher sees another teacher's data after R2 | Landed in R2: every teacher repository filters by `access.Scope`, and another teacher's id answers as a missing one (T-R2.12a–f); the isolation suite sends another owner's id into every id a `/teacher/*`, `/app/*` or `/me/*` operation takes, and a scoped uuid without an `x-resource` kind fails the build (T-R2.16, NFR-S17); no UI creates a second teacher before R5 (§2 rule 2) | Held. No leak was found by the isolation suite, which runs on every pull request. In December the owner saw another teacher's class in his own lists: an Admin's wider reach, not a teacher's, and lists show only one's own since v0.16.1 |
+| PR-2 | A role or permission edit escalates privilege | Landed in R2: the subset rule (`access.CanActOn`) on every student write; strict student targets through `app.student_like_roles`; `people.users.manage` for a disable and for resetting or re-addressing a shared student; the `users_last_admin` trigger; grant triggers that keep the hidden keys ungranted and the Student's "Take tests" (T-R2.1, T-R2.2, T-R2.13); `escalation_test.go` with an Admin who takes tests and a custom role per matrix key as targets. R5 adds the role and matrix edits, the sign-in lockout guard and `admin_escalation_flow_test.go` | Held. The escalation tests run on every pull request |
+| PR-3 | The rebuilt take-test engine loses work | The five canaries before and after every PR; local drafts read unchanged; live E2E 5–8; deploy outside exam windows | Held. The one way known to lose an answer is to type it offline and send it after the deadline (T-V11.2) |
+| PR-4 | Rolling deploy breaks inserts from the old binary | Expand/contract with fill triggers; the old-binary insert test | Held. Production is one API container since the VPS, so two versions no longer run side by side; the rule for migrations stays |
+| PR-5 | The path rename breaks old tabs or drops a rate limit | Landed in R2: the outer `/admin` alias rewrites the 78 v0.7.0 paths, logged `legacy_admin_path` and goes in v0.12.0 (T-R2.8; removed by T-R5.36, #749, after seven days of production logs held none); every rate-limit key moved, and `credential_limits_test.go` fails on a credential-minting operation without a limit (T-R2.7); `ratelimit_contract_test.go` pins every `x-rate-limit` block to the registry (T-R2.15) | Closed in v0.12.0 |
+| PR-6 | Legacy join codes stop working unannounced | Landed in R4: the API replaces every live legacy code once at start-up and tells each class's teacher in the app (T-R4.22, spec §6.1); the release note says so. R5 removed the job and the legacy lookup (T-R5.1, #750) | Closed in v0.12.0 |
+| PR-7 | Polling keeps the previous database awake (it was retired on 2026-11-16; production moved to a VPS on 2026-11-12) | Principal cache; polling stops after idle, not only when hidden; compute hours measured after R4. R7's polling and scheduler and what replaces the measurement on the VPS: [`30-risks.md`](Plan-30-Risks), "PR-7 in R7" | Closed: the database it was about is gone |
+| PR-8 | English-only deck leaks English into the product | vi first per PR; `no-hardcoded-strings` and parity tests; a native review before v1.0 | Held by the tests. The strings that matter most were read by the owner (T-R11.13); NFR-I05 has the rest |
+| PR-9 | The deck keeps changing under the work | The manifest pins the imported version; re-imports are PRs that say which screens changed | Held. The manifest and its check were dropped when CI was trimmed on 2026-11-17; the exported deck has not changed since D4, and what is drawn now is a proposal page beside it |
+| PR-10 | Scope (eleven releases) outruns one developer | Each release is shippable alone; later modules can slip without leaving a console incoherent | Did not happen: R1 to R10, and four releases beside them, shipped between 2026-09-27 and 2026-12-21. What was left out is in [`40-open-items.md`](Plan-40-Open-Items) |
 
 ## 10. Open items
 
-- **The Admin's lists in the teacher workspace (DG-53, D3).** §4.1 states R4's default
-  (T-R4.54): content lists show the caller's own rows, admins included, and everything stays
-  reachable by id and, from R5, in the Admin console. Default: build it so. Thuong confirms this
-  reading of D3's "Admin sees everything".
-- **The subset rule and "Take tests" (D13).** §4.3 compares the target's permissions without
-  `learning.take_tests`. Read literally, no Admin could act on a student, and an Admin without
-  "Take tests" could never grant it to a custom role. Default: build as written (R2, R5).
-  Thuong confirms this reading of D13.
-- **What D9 and D16 now record.** They carry what R5 and R7 designed: the sweep runs from GitHub
-  Actions with the maintenance credential in the GitHub environment `production-maintenance`,
-  and R7 adds the open operation `POST /public/email-events` and `app.email_suppressions`.
-  Default: build as written. Thuong confirms both, since one places a production credential in
-  GitHub and the other adds a public endpoint.
-- **Question bank Import (D1).** The deck's Import dialog (CSV, XLSX, `.quizzivy`, a tag for
-  every question, "Skip questions that already exist") has no release yet; R4 leaves the button
-  absent. Default: built, as D1 requires, in R6 after T-R6.3 so the importer knows every type:
-  `POST /teacher/questions/import` (`content.questions.write`, formula-safe, bounded in the API
-  or run by the worker) and the dialog. [`76-r6.md`](Plan-76-R6) gains the task when Thuong confirms. The
-  alternative is a D1 exception recorded in §2 with a DG entry.
-- **Import controls without a backend (DG-67, D1).** Saved profiles, source conventions, the
-  Word template, the audio slot, Move / Split / Merge, the processing history, "Create another
-  test from this file", "Delete import" and "Process again" after a cancel. R4 gates them all.
-  Default: built, as D1 requires, in R6 beside T-R6.13; [`76-r6.md`](Plan-76-R6) gains their backend and UI
-  tasks when Thuong confirms. The alternative is an approved post-1.0 exception in §2, with
-  DG-67's "Needed by" moved to it. Pasting a test, which the deck draws since 2026-10-03, is not
-  one of them: R4 builds it ([`74-r4.md`](Plan-74-R4) T-R4.55–T-R4.57). The answer conventions its page
-  states are fixed recognizer rules for text sources, not the gated source-conventions control.
-- **The content editor of the 2026-10-04 export (DG-108 to DG-116, D1).** The third deck import
-  redrew the builder's editor pane and the import review's "Question" field around one rich
-  content editor. R4 builds it ([`74-r4.md`](Plan-74-R4) T-R4.62–T-R4.66, with T-R4.31b, T-R4.33 and T-R4.38)
-  on defaults that Thuong has not confirmed, all listed in that file's open items. The main
-  six: the editor ships to every teacher and its flag goes; the editing mode is the form the field is stored in; one question editor serves the
-  builder and the bank; the type menu offers the five stored types; "Students can pause" is not
-  built; and a prompt holds no media in R4. The last is the large one. Images and audio inside
-  a prompt or an explanation need a contract change that runs through the publish snapshot,
-  the student payload and the engine. Default: built, as D1 requires, in R6; [`76-r6.md`](Plan-76-R6) gains
-  the tasks when Thuong confirms. The alternative is to build them in R4. "Students can pause"
-  (DG-111) is built in D4 as `allowPause` on its own default ([`74d-d4-deck-update.md`](Plan-74d-D4-Deck-Update), T-D4.13
-  and Q4, DG-183): T-D4.13 stores and serves it, T-D4.9 acts on it in the engine and T-D4.15
-  draws the switch. One default leaves something drawn unbuilt in
-  every release: the review's "Markdown" mode (DG-114). If Thuong confirms it, it is a D1
-  exception recorded in §2 with its DG entry; so is "Students can pause" if he declines it
-  in D4.
-- **Class staff (D14, DG-04).** §2 rule 9. Default: class staff lands in the first release that
-  starts after the deck draws DG-04; if DG-04 is still open at T-R11.14, v1.0 ships with
-  Assistant hidden from role pickers and class staff on the post-1.0 list. Thuong confirms the
-  fallback.
-- **The AI assistant's questions (D19 to D22; `74d` Q28 to Q35).** Thuong answered Q28 to Q34
-  on 2026-10-10 as recommended: the Admin page waits for R5 and D4 ships its operations and a
-  maintenance command; D4 is v0.11.0; the default allowance is 20,000 credits; the pool's rule
-  has one value; a variant is a new draft test and the clean-up merges nothing; "Let AI read
-  student answers" is a per-teacher switch on by default; paused or exhausted buttons are visible
-  and disabled with the reason. **Still open (Q35):** the student-facing sentence on the Test
-  intro about cloud processing, which waits for Thuong's wording, and the provider account's
-  data-retention setting, which he confirms. The import page's sentence is built in the Sources
-  pane (T-D4.33), and the privacy notice (R11) is decided.
+How each question ended, at v1.0:
+
+| Question | Outcome |
+|---|---|
+| The Admin's lists in the teacher workspace (DG-53, D3) | Decided 2026-12-16, "Own data only": the caller's own rows, an Admin's included. The centre-wide lists are the Admin console's (O-R5.5) |
+| The subset rule and "Take tests" (D13) | Built as §4.3 reads; nothing has contradicted it |
+| What D9 and D16 record | Built. The webhook is live since R7; the sweep moved from GitHub to a timer on the box, so no production credential is in GitHub for it |
+| Question bank Import (D1) | Not built. An exception to D1 that is Thuong's to grant (O-R4.13) |
+| Import controls without a backend (DG-67, D1) | Not built. The same (O-R4.14) |
+| The content editor of the 2026-10-04 export (DG-108 to DG-116) | Built in R4, with pictures and recordings inside a prompt or an explanation in R6 (D-064). "Students can pause" is D4's `allowPause`. The review has no Markdown mode (DG-114) |
+| Class staff (D14, DG-04) | Still not drawn. v1.0 ships with Assistant hidden from the role pickers; T-V12.8 (Quizzivy/api#201) |
+| The AI assistant's questions (`74d` Q28 to Q35) | Q28 to Q34 answered on 2026-10-10 and built. Q35 is open: the sentence to students about cloud processing, and the provider account's data-retention setting. Both belong to T-V11.10 (Quizzivy/infra#47) |
 
 
 ---
