@@ -63,10 +63,11 @@ POST   /me/notifications/read           {ids?, audience?} (1 to 100; absent mean
 GET    /me/summary?audience=            → {unreadNotifications, unreadMessages}, the count of one console's kinds
                                           when audience is given; unreadMessages is the student's Messages (0 for
                                           staff); writes the due-time notifications first
-GET    /me/notification-preferences     → the eight switches [{event,inApp,email}] (R7: message.received and
-                                          summary.weekly join R4's five; R10: practice.reminder)
-PUT    /me/notification-preferences     the eight switches, each once → the stored switches; a student's email is
-                                          stored as their inApp
+GET    /me/notification-preferences     → the eleven switches [{event,inApp,email}] (R7: message.received and
+                                          summary.weekly join R4's five; R10: practice.reminder; v1.1:
+                                          assignment.opened, session.changed, content.shared)
+PUT    /me/notification-preferences     the switches to store, each at most once; one left out keeps its value
+                                          → every switch; a student's email is stored as their inApp
 PUT    /me/avatar                      multipart file (PNG or JPEG, at most 2 MiB, each side 200–2048 px,
                                           a JPEG at most 32 scans) → CurrentUser; stored as a 256×256 PNG,
                                           EXIF orientation applied then dropped; 413 MEDIA_TOO_LARGE, 415
@@ -282,28 +283,31 @@ POST   /teacher/classes/:id/join-code   rotate {expiresInDays, maxUses} → {cod
 DELETE /teacher/classes/:id/join-code   revoke, disable self-join
 
 # teacher: timetable (R8, DG-92; writes teaching.classes.write; every write locks the class row, and
-# a session of an archived class from its archiving on answers 404)
+# a session of an archived class from its archiving on answers 404; every write takes notify, false when
+# absent, a query parameter on DELETE, which tells the class: session.changed, T-V11.4)
 POST   /teacher/classes/:id/sessions    {date, startTime "HH:MM", durationMinutes 15-480, room?|null, repeatWeekly,
-                                          endsOn?} → 201 ClassSession, the first; repeatWeekly makes a series on
+                                          endsOn?, note?, notify?} → 201 ClassSession, the first; repeatWeekly makes a series on
                                           the date's weekday to endsOn, else the end of the term holding the
                                           date (at most 731 days), else open-ended, in the caller's zone; room
                                           left out is the class's own; 400 naming endsOn (without repeatWeekly,
                                           before date, past two years) or date (more than two years ahead);
                                           409 CLASS_ARCHIVED
-PATCH  /teacher/sessions/:sessionId     {date?, startTime?, durationMinutes?, room?|null, note?|null, cancelled?}
+PATCH  /teacher/sessions/:sessionId     {date?, startTime?, durationMinutes?, room?|null, note?|null, cancelled?,
+                                          notify?}
                                           → ClassSession; on an occurrence it writes the date's row, keeping its
                                           scheduled date, and room null gives the series' room back; an
                                           occurrence edited back to its series keeps no row
-DELETE /teacher/sessions/:sessionId     a one-off → 204; 409 SESSION_IN_SERIES for an occurrence (cancel it
+DELETE /teacher/sessions/:sessionId?notify= a one-off → 204; 409 SESSION_IN_SERIES for an occurrence (cancel it
                                           instead), 409 SESSION_HAS_ATTENDANCE
-PATCH  /teacher/session-series/:seriesId {fromDate, weekday?, startTime?, durationMinutes?, room?|null}
+PATCH  /teacher/session-series/:seriesId {fromDate, weekday?, startTime?, durationMinutes?, room?|null, note?,
+                                          notify?}
                                           → {series, droppedChanges}; the old series ends before the change and a
                                           new one starts, never rewriting the past: fromDate is today or later in
                                           the series' zone, and the change starts after any later date the old
                                           series keeps (one with attendance, or moved earlier), so tomorrow when
                                           today's has attendance; the date rows it drops are counted; a series
                                           that has not begun changes in place; 400 naming fromDate
-POST   /teacher/session-series/:seriesId/end {lastDate} → SessionSeries, or 204 when it was removed (it had not
+POST   /teacher/session-series/:seriesId/end {lastDate, note?, notify?} → SessionSeries, or 204 when it was removed (it had not
                                           begun and lastDate is before its first date); 400 naming lastDate
                                           before yesterday, after the current last date or past two years;
                                           409 SESSION_HAS_ATTENDANCE when a later occurrence has attendance;
@@ -809,6 +813,33 @@ a body string, a body member name, a query parameter or a path segment (v0.83).
 
 **Notifications and email in R7.** Five kinds join the fourteen: `content.shared` (to each new recipient of a share sent with "Send a notification": the sharer, the kind, the name, the access and the message) and `test.published_by_collaborator` (to a test's owner when a Can-edit recipient publishes), neither with a switch; `message.received` (a staff member's, per direct thread, a colleague thread's too since F2, with `colleagueId` in its target and no class) and `message.from_teacher` (a student's, per thread or channel, with the class's name for an announcement), both under the `message.received` switch; and `summary.weekly`, the teacher's Monday summary of the week before, under its own switch, off in the app by default. A message item is one per reader per thread: while the thread stays unread each new message adds to its count, changes its excerpt and gives it a new id and `createdAt`, so a client must not key it by id across polls; it is marked read when the reader's pointer leaves nothing unread. Each switch's `email` sends that event's email, and a student's one switch covers both channels (DG-82). The emails are the flagged attempt (under flexible, one more for each quarter of an hour that writes a repeat, F1), the announced extension, the immediate result, the share, the change of teacher (to both teachers), the 15-minute submissions digest, the new message (ten minutes after it, only while the thread is unread, at most once per thread per 30 minutes), the due-soon reminders a day and an hour before the student's close, the teacher's closing warning, the after-close result for a graded paper, the weekly summary, and the AI assistant's three, which have no switch. An email names the sender and the class and links to the page on its recipient's host; it never carries a message body, a code, a password or a score, and it ends with a link to the recipient's notification settings. Times are in the centre's zone (`APP_TIMEZONE`). `NOTIFY_EMAIL_EVENTS` turns any event's email off for everyone. An address on the suppression list gets nothing (`receiveEmailEvents`).
 
+**Notifications in v1.1** (T-V11.4, T-V11.5, T-V11.14). Where the paragraphs above differ, this one holds.
+
+*The switches* are eleven, and each governs the kind of its name and the kinds beside it:
+
+| Switch | For | Also governs |
+|---|---|---|
+| `attempt.submitted`, `attempt.flagged`, `assignment.closing`, `summary.weekly` | a teacher | |
+| `content.shared` | a teacher | `content.transferred`, `test.published_by_collaborator`, `class.teacher_changed`, `session.changed_by_colleague` |
+| `assignment.opened` | a student | `assignment.extended`, `assignment.rescheduled`, `assignment.reopened`, `assignment.deleted`, `attempt.extended`, `course.assigned` |
+| `assignment.due_soon` | a student | `assignment.missed` |
+| `result.ready` | a student | `result.changed` |
+| `session.changed` | a student | |
+| `practice.reminder` | a student | |
+| `message.received` | both | `message.from_teacher` |
+
+`attempt.reset`, `attempt.voided`, `class.joined`, `class.enrolled`, `class.removed` and the three AI kinds have no switch. `session.changed` stops a student's email alone: the bell always has it. `practice.reminder` and `course.assigned` have no email. `join_codes.rotated` is gone from the contract, since nothing wrote it.
+
+*Due-time items* are written for every account by the scheduler that sends the email, at the moment they fall due; reading the bell still writes what is missing. `assignment.opened` is emailed. A due-soon moment that is the moment the test opens is dropped. A reminder that waited for the daily email limit is checked again when it is sent, says the time that is left then, and is not sent for a test that closed meanwhile.
+
+*A class's sessions.* The first change sent with `notify` opens a notice for the class: `session.changed` goes to its enabled students at once, and one email ten minutes later says how things then stand. The changes of those ten minutes join it, one entry for each session or series with the time the class last knew and the time it is now, and one put back as it was leaves it; when none is left the item goes and no email is sent. A change without `notify` corrects an entry still waiting and tells nothing of its own. A repeating session is told once and never week by week, and a session that is over both as it was and as it would be is never told. The class's teacher gets the same as `session.changed_by_colleague` when somebody else made the change. The note is sent as written.
+
+*A student's tests.* To the assignment's enabled students who have not handed in: `assignment.rescheduled` for a change of the window of a published assignment, compared to the minute, with the open and the close each student then has, at once in the bell and in one email ten minutes after the first change (not for `closeNow`, and not for a student whose own dates it does not change); `assignment.reopened`; `assignment.deleted`, only when it had opened; and `assignment.missed`, once, at 07:00 on the student's own morning after their close. A test of a course lesson is never `missed` or `rescheduled`. To the student of the attempt: `attempt.extended` with the minutes, `attempt.reset`, `attempt.voided`, and `result.changed`, the one kind that carries a score, with the old and the new mark, while the review policy shows them the score. A reason written for the activity log is never sent.
+
+*Courses and classes.* `course.assigned` once for a student who is in several of the classes, and not for one who had the course; `class.enrolled` and `class.removed` when somebody other than the student does it, and not for an archived class. The units that the day itself opened are named in the evening's `practice.reminder`.
+
+*Email to a student.* At most three of these emails on one of the student's own days. The rest wait for one email at 07:00 the next morning, which leaves out what was read in the app by then and counts as one of that day's three. One that would come too late there, for a session or a close before that morning, is sent at once.
+
 **The review options and the note.** `review.release` is `on_submit` or `after_close`; `review.showClassAverage` and `studentNote` are the teacher's other two choices. On `createAssignment` an omitted field takes its default (`on_submit`, false, no note); on `updateAssignment` an omitted one keeps what is stored, every other field is replaced, and `studentNote: null` clears the note. The note is trimmed by the server and stored as NULL when nothing is left; the contract counts its 500 characters before trimming. It is plain text everywhere it is drawn and is carried to a student on the assignment's detail only.
 
 **The live lock.** While the derived status is `open` (from `opensAt` up to, not including, `closesAt`, and before an early close), `updateAssignment` refuses a change to `testVersionId`, `durationMinutes` or `maxAttempts` with `409 ASSIGNMENT_LOCKED`, whether or not anyone has started; sending the stored value is not a change. A change of `mode` (F1) answers the same while the assignment is open and also, whatever its status, once any attempt exists, so an attempt never changes mode under a student. The check precedes the version check, so a scheduled or closed assignment that has attempts still answers `VERSION_LOCKED` for a changed version, and its timing stays editable.
@@ -833,7 +864,7 @@ a body string, a body member name, a query parameter or a path segment (v0.83).
 
 **Sharing in R10.** `word_list` and `course` join the kinds of a grant. A grant on a course also lets the recipient read and assign what its published lessons use: its word lists, its files and the published versions of its tests. A test's draft stays a 404 through a course, and a write to a test or a list still needs a grant on it. Ending the grant changes no class that has the course. A copied course holds the drafts of its tests, so a copied test lesson is a draft until its test is published.
 
-**The practice reminder (R10).** `practice.reminder` is an item in the student's app, with no email: from 19:00 in their time zone, when one of their classes has a list with the reminder on, the student keeps the switch on, words are due and none was graded that day. It is written when the student reads their notifications, like the other due-time items.
+**The practice reminder (R10).** `practice.reminder` is an item in the student's app, with no email: from 19:00 in their time zone, when one of their classes has a list with the reminder on, the student keeps the switch on, words are due and none was graded that day. It is written when the student reads their notifications, and not by the scheduler, since the count is of that moment. Since v1.1 it is also written when a unit of a course given to one of their classes opened that day, and names it (`unitCount`, `unitName`).
 
 **Messages (R7, F2).** A direct thread is addressed by its counterpart (`students/{studentId}` for staff, `teachers/{teacherId}` for a student, `colleagues/{colleagueId}` between two staff members, F2) and has no id of its own; its row is created by the first post. Since F2 a staff member may read a thread with a student they have a thread with, or with any account that passes the student predicate and is not anonymised, and write to one while it is enabled (`messaging-peer`); teaching the student, a tie and having created the account no longer decide it, `scope.all` plays no part, and anyone else (a disabled account or a staff account with no thread, an anonymised account, the caller) answers as a missing id. Naming a student opens the caller's own thread with them, never another staff member's, the Admin's included (D17). `StudentRow.canMessage` and `ClassMember.canMessage` give the same answer per row, true for every enabled student. `otherClassNames` on a staff thread row, its peer and a recipient names the student's current classes that are not archived and that the caller does not teach, never an id. A student may write first only to the teacher of a class they are in now that is not archived, and replies in any thread a staff member started. A thread that exists stays readable and open to both after the student leaves the class. A colleague (`messaging-colleague`) is a staff member the caller has a thread with, or any enabled account that opens the teacher workspace (`limits.TeacherRole`) and is not a student, an anonymised account or the caller; an account that opens only the Admin console is not one. A colleague thread is one per pair, readable by its two members only, with no attempt cards and no "Seen by"; a post needs the colleague enabled and still in the workspace, else `409 MESSAGING_NOT_ALLOWED`, and a colleague who left the workspace while enabled reads `disabled: false` with `canPost: false`. `listColleagueThreads` answers under `threads` and `getColleagueThread` under `messages`, as R7's list and thread do, not `items`: a thread is in both members' lists, so neither declares `x-resource-list`. The client merges the two lists in All. `listMessageRecipients` (the picker) lists the students a post would reach, or the colleagues, by name then id, with at most one students' filter; its cursor names a row and reads it again only while the audience lists it. A colleague row and a colleague's thread carry the name, the photo, `roleName` and `roleBuiltinKey` (so a built-in role is shown by its localised name, as `CurrentUserRole`'s is) and `disabled`; never an email, which is narrower than `searchTeacherDirectory`. The recipients finder and the colleague list and thread are limited to 60 reads a minute per user, and colleague posts to 30 a minute and 500 a day of their own. A class channel is readable by anyone whose class scope reaches the class and by its current members; only `postClassAnnouncement` posts there. Pages are keyset by message id (`before` for older, `after` for the poll, never both), returned oldest first; `latestId` is the thread's newest message whatever the page. A post locks its thread before its id is made, so a thread's ids follow commit order. A student's answers are their own schemas (`StudentMessage`, `MessageSender`): no `side`, `seenBy`, `contextEvents`, member count or email, which the web's and the API's contract tests assert. `StaffDirectThread.contextEvents` are the student's flagged attempts on assignments whose papers the reader sees, from 24 hours before the thread's first message. A file is named by the post that sends it (`attachmentId`, a file the sender uploaded and nobody has sent); its type comes from its content, a Word file with macros is refused, and an image over 10000 × 10000 pixels is refused before decoding. Either member of a colleague thread attaches a file as a staff member does in a student's thread; the staff download decides by the thread's kind, and the student download never opens a colleague thread's file. A colleague's message rings the other member as `message.received` (`msg:{conversation}`, target `colleagueId`) and emails them under the same switch, wait and dedupe, naming no class and linking to `/teacher/messages/colleagues/{colleagueId}`. Nothing in messaging writes an audit row. The data export's `messages_summary.csv` holds counts and dates per conversation (`staff_id`, `student_id` for a direct thread, `class_id` for a channel, and, appended at the end of the row since F2, `colleague_a_id` and `colleague_b_id` for a colleague thread), never a message. D16's anonymisation deletes an account's direct and colleague threads.
 

@@ -26,6 +26,15 @@
 **Version:** 1.0 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** the web app (the teacher's, the Admin's and the student's consoles), the landing site, the rules the Go server enforces for them, and the PostgreSQL data model. The API contract is `api/openapi.yaml`, published from `Quizzivy/sdk`; §15 says what its operations are for, and where the two differ the contract wins and §15 is corrected.
 
+**Changes since v1.0**
+
+v1.1, for the pilot with one class ([`docs/plan/82-after-v1.md`](Plan-82-After-V1)), as its tasks land.
+
+- T-V11.4 (Quizzivy/api#191) §8 §9 §13.3 §15 A teacher who moves, cancels, restores or adds a session, or changes a repeating one, chooses whether to tell the class and may add a short note. The class is told in the app at once and in one email ten minutes after the first change.
+- T-V11.5 (Quizzivy/api#192) §8 §9 §13.3 §15 The notices that come with time are written for everyone, not only for the person who opens the app. A test that opens is emailed. Eleven switches instead of eight, and a notice opens the thing it is about. `join_codes.rotated` leaves the contract.
+- T-V11.14 (Quizzivy/api#193) §8 §9 §13.3 §15 A student is told when a test's dates move, when it is reopened or deleted, when they missed it, when they get more time, a reset or a voided attempt, when a mark changes, when a class gets a course and when a teacher adds them to a class or removes them. At most three notification emails a day reach a student; the rest come in one the next morning.
+- T-V11.8 (Quizzivy/api#187) §8 §11.1 §11.2 §11.3 §11.6 A recording may be 95 MB and 45 minutes. Its link lasts as long as it plays, a link renewed in the middle of a play neither stops it nor spends another, and the assignment wizard says when a test's recordings outlast its time limit.
+
 **Changes since v0.129**
 
 R11, v1.0.0 ([`docs/plan/81-r11.md`](Plan-81-R11)): the hardening before 1.0, and this document read against what runs.

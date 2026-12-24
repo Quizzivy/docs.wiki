@@ -104,6 +104,21 @@ staging, and no check on iPhone.
 | T-V11.16 (Quizzivy/infra#48) | Zalo: decide with numbers whether the centre writes to parents there | P2 | S then L | Thuong |
 | T-V11.17 (Quizzivy/api#194) | Notices for staff: work that finished, changes others made, and an Admin's own bell | P2 | L | Claude |
 
+**As built, first part (2026-12-24).** T-V11.4, T-V11.5, T-V11.14 and T-V11.8, the four that waited for
+no answer. The contract is Quizzivy/sdk#71 and the migrations are `00206` to `00209`
+([20-data-model.md](Plan-20-Data-Model) §73 and §75); spec §11 and §15 say how they behave. What was
+decided while building is on each issue. The ones that differ from what the study expected:
+
+- "Opened" is emailed, so what the settings pages said is now true, and there are eleven switches and
+  not eight.
+- A student gets at most three notification emails a day; the rest come in one at 07:00.
+- The box "Báo cho lớp" is ticked when a session's dialog opens, and Restore asks first so that it can
+  offer it.
+- One recording may be 45 minutes and 95 MB. The size is what Cloudflare lets through, and one upload
+  past 50 MB runs at a time.
+- A reload still forgets the place in a recording (spec §11.3), which costs a play. With a file of 40
+  minutes that is dear; whether to keep the place is the owner's to say, on Quizzivy/api#187.
+
 ### v1.2 — the owner and the parents
 
 | Task | What | Priority | Size | Next step |

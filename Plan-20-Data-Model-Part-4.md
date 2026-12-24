@@ -852,7 +852,7 @@ lesson (T-R10.3) and nothing else.
 
 | Kind | Types | Size | Duration |
 |---|---|---|---|
-| `audio` | `audio/mpeg`, `audio/mp4`, `audio/aac` | 50 MiB | required, 5 minutes |
+| `audio` | `audio/mpeg`, `audio/mp4`, `audio/aac` | 95 MiB since `00207` (T-V11.8), 50 MiB before | required, 45 minutes since `00207`, 5 minutes before |
 | `image` | `image/png`, `image/jpeg`, `image/webp` | 10 MiB | none |
 | `video` | `video/mp4` | 95 MiB (99,614,720 bytes) | required, 30 minutes |
 
@@ -938,6 +938,37 @@ CREATE TABLE app.lesson_progress (               -- 00194
   (owner_id)` on `courses` and `word_lists` since `00200` (T-R10.8a), for the owner check of
   anonymisation, and nothing else of either.
 - **The Downs** drop the tables and the column, and refuse nothing.
+
+## 75. Notices of v1.1 (T-V11.4, T-V11.5, T-V11.14)
+
+`00206`, `00208` and `00209`. What each kind says and when is in spec §15; this is what the database holds for it.
+
+- **Three more switches** (`00206`). `assignment.opened` takes over from `assignment.due_soon` the notices
+  of a test that opened, moved or got more time, so a saved `assignment.due_soon` is copied to it: somebody
+  who turned that off had asked not to be told of either. A missing row is still the default.
+- **`class_session_notices`** (`00208`) is what a class was told about its sessions:
+
+```sql
+CREATE TABLE app.class_session_notices (
+  id         uuid PRIMARY KEY DEFAULT uuidv7(),
+  class_id   uuid NOT NULL REFERENCES app.classes(id) ON DELETE CASCADE,
+  opened_at  timestamptz NOT NULL,
+  entries    jsonb NOT NULL CHECK (jsonb_typeof(entries) = 'array'),
+  authors    uuid[] NOT NULL CHECK (cardinality(authors) > 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+  The first change told opens a row and those of the next ten minutes join it, each in the transaction of
+  the change and under the class row's lock, so a class never has two open. The email is queued when the row
+  opens and reads it when it is sent; the class's next notice deletes the old ones. `authors` has no foreign
+  key, as an array cannot, and its reader joins `users` for the names.
+- **`email_outbox.held_by = 'digest'`** (`00209`) marks a student's notification email past the third of one
+  of their own days. Such a row is never sent on its own: the next morning's email lists it and closes it.
+  The caps' `day` and `month` keep their meaning (§49).
+- **The Downs** delete the rows of the three switches, drop the table and free the held rows, and refuse
+  nothing.
 
 _Part 4 of 4 of [20 — Data Model](Plan-20-Data-Model) · [Previous](Plan-20-Data-Model-Part-3)_
 

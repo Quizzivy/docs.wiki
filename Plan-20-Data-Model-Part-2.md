@@ -200,6 +200,10 @@ the file it adds.
 | `00203_index_content_shares_word_list.sql` | `content_shares_word_list_grantee_key`, concurrently | T-R10.10, §62 |
 | `00204_add_content_shares_course.sql` | `content_shares.course_id`, and the three CHECKs replaced to take the kind `course` | T-R10.10, §62 |
 | `00205_index_content_shares_course.sql` | `content_shares_course_grantee_key`, concurrently | T-R10.10, §62 |
+| `00206_widen_notification_switches.sql` | `notification_preferences_event_check` admits `assignment.opened`, `session.changed` and `content.shared`; a saved `assignment.due_soon` is copied to `assignment.opened`; Down deletes the rows of the three; `lock_timeout` 5 s | T-V11.5, §64, §75 |
+| `00207_allow_long_listening_files.sql` | Audio of `media_assets` up to 45 minutes and 95 MiB, `NOT VALID` then validated; Down refuses while a longer or larger recording exists | T-V11.8, §73 |
+| `00208_create_class_session_notices.sql` | `class_session_notices`, `CASCADE` from the class, with its index and `updated_at` trigger | T-V11.4, §75 |
+| `00209_hold_email_for_the_digest.sql` | `email_outbox_held_by_check` admits `digest`; Down frees the held rows | T-V11.14, §75 |
 
 Notes on migration mechanics (§13.7):
 
