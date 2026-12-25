@@ -82,6 +82,9 @@ staging, and no check on iPhone.
 3. **v1.2, the owner and the parents.**
 4. **Running the service** goes on beside them; T-OPS.1 to T-OPS.3 do not wait.
 
+The names v1.1 and v1.2 are groups of tasks, not release numbers: v1.2.0 carried T-OPS.2 and
+T-OPS.3.
+
 ### v1.1 — the pilot and what a real class needs
 
 | Task | What | Priority | Size | Next step |
@@ -170,6 +173,9 @@ are on Quizzivy/web#268. What was found while building:
 | T-OPS.8 (Quizzivy/infra#45) | Dependency and image updates arrive as pull requests | P2 | S to M | Claude |
 | T-OPS.9 (Quizzivy/docs#87) | The board stopped following the issues: Project sync still writes to the deleted project | P2 | S | Thuong |
 | T-OPS.10 (Quizzivy/docs#88) | One command for a release, instead of about forty steps by hand | P3 | M | Claude |
+
+**In production since v1.2.0 (2026-12-25):** T-OPS.2 and T-OPS.3. How they work and what to do when a
+mail arrives is in Quizzivy/infra, `docs/vps.md` (*Logs*) and `docs/monitoring.md`.
 
 ### Decide before building
 
