@@ -9,8 +9,8 @@ centre with several teachers, and still one developer.
 
 **State at v1.0 (2026-12-24).** Every mitigation below is built, and what is left is each
 entry's residual. Three of them wait for the pilot with a real class ([`82-after-v1.md`](Plan-82-After-V1),
-T-V11.1): a real iPhone (R-03, T-V11.3), what a student typed offline past the deadline
-(R-01, T-V11.2), and real recordings through the duration probe (R-08).
+T-V11.1): a real iPhone (R-03, T-V11.3), how often a student's answers miss the deadline
+(R-01, built with T-V11.2), and real recordings through the duration probe (R-08).
 
 | # | Risk | Likelihood | Radius | First bites |
 |---|---|---|---|---|
@@ -111,11 +111,18 @@ superseded session can still prevent recovery. Explicit logout clears drafts;
 only the server confirms a save. Submission waits for in-flight saves and refuses
 to discard an unconfirmed edit after a network failure.
 
+**Since v1.1 (T-V11.2)** an answer that misses the deadline is no longer dropped: it
+goes to the server when the device is back online, beside the marks, the student is told,
+and the teacher may let it count (spec §9, §15). What still loses work is a device that
+never comes back, storage that is refused or cleared, and an explicit sign-out before the
+answers are sent, which the paper's page warns of.
+
 **The rebuilt engine (R3, v0.9.0)** keeps those mitigations and adds three
 guards, each pinned by a test:
 
-- **The local draft's format is unchanged.** `take-test/draft.ts` and
-  `take-test/store.ts` are the files v0.8.0 shipped.
+- **The local draft's format is unchanged** until v1.1, which adds `typedAt` and
+  `offsetMs` to it and reads a draft without them (T-V11.2). `take-test/draft.ts` and
+  `take-test/store.ts` were the files v0.8.0 shipped.
   `web/tests/units/take-test/draft-compat.test.ts` restores a
   `quizzivy.answer-draft.<attemptId>` entry and a `quizzivy.flags.<attemptId>`
   entry as a v0.8.0 tab left them, and holds what this build writes to the same

@@ -31,7 +31,6 @@ this table, the table is current. A task named here is in [82-after-v1.md](Plan-
 | O-R7.5, O-R8.3 | Assistants in a class | T-V12.8 (Quizzivy/api#201); v1.0 hides the role (70 §2 rule 9) |
 | O-R7.12 | Whether erasing a person also frees their suppressed address | T-V11.13 (Quizzivy/api#190) |
 | O-R8.1 | Excused absences | T-V12.3 (Quizzivy/api#195) |
-| O-29 | Answers that arrive after the deadline | T-V11.2 (Quizzivy/web#268) |
 | O-R11.1, O-R11.3 | The legal review of the privacy notice, and a notice for learners' accounts | T-V11.10 (Quizzivy/infra#47) |
 | O-R11.2, O-R11.7 | Quotes, and the centre's own photo, on the Landing | T-V11.7 (Quizzivy/web#271) |
 | O-R11.4 | The Landing's contact details from the Admin settings | T-V11.6 (Quizzivy/web#270) |
@@ -57,7 +56,7 @@ O-R7.7, O-R8.6, O-R8.10, O-F2.1.
 **Wording to put right in the contract, no behaviour:** O-R5.13 (`JoinCode.legacy`, always false),
 O-R7.11, O-R8.9. They ride with the next change to `api/openapi.yaml` in those places.
 
-**Decided or closed:** O-10 to O-15, O-17, O-20, O-23, O-25, O-27, O-28, O-30, O-R4.2, O-R4.3, O-R4.6,
+**Decided or closed:** O-10 to O-15, O-17, O-20, O-23, O-25, O-27, O-28, O-29, O-30, O-R4.2, O-R4.3, O-R4.6,
 O-R4.8 to O-R4.11, O-R4.15 to O-R4.19, O-R4.22, O-R5.2, O-R5.4, O-R5.5, O-R5.7, O-R5.9 to O-R5.12,
 O-R6.10, O-R7.2, O-R7.8, O-R7.9, O-R7.13, O-R7.19, O-R8.11, O-R9.1 to O-R9.4, O-R11.6.
 
@@ -471,9 +470,10 @@ Issue #339, count only; round 5 question 3.
 
 ---
 
-### O-29 — A paper the server has called out of time · round 5
-**Default:** submit at the device's recorded deadline, not at once. This
-default is built; it remains open to an owner decision.
+### O-29 — A paper the server has called out of time · round 5 — **RESOLVED**
+**Resolved with T-V11.2 (2026-12-25):** the default stays, and nothing is lost by it: the
+answers the server refused go to it as late at once, beside the marks, and the hand-in follows
+at the device's recorded deadline (spec §9).
 
 What happens: a deadline refusal from a save or play rearms the deadline
 submission even if another refusal follows. It does not replace a closed or

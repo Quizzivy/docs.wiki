@@ -238,6 +238,9 @@ GET    /teacher/attempts/:id | GET /teacher/attempts/:id/events
                                           the review carries activeSeconds, null before F1
 POST   /teacher/attempts/:id/grade      {items:[{questionId,points,comment}]}; 409 ANSWER_REMOVED {questionIds} for an
                                           answer the retention sweep removed (§13.3), nothing saved
+POST   /teacher/attempts/:id/accept-late-answers
+                                        {questionIds} → AttemptScore; `teaching.grading`; audited; 409 ATTEMPT_VOIDED |
+                                          ANSWER_REMOVED (T-V11.2, below)
 POST   /teacher/attempts/:id/finish-grading
 GET    /teacher/grading/queue?mode=student|question&assignmentId=&studentId=
                                           → {groups,items,answersRemaining,studentsWaiting}; default student
@@ -734,6 +737,8 @@ GET    /app/attempts/:id                → Attempt + questions + serverTime + a
                                        200 with superseded:true, that held session id,
                                        and an empty beacon token, without a write
 PATCH  /app/attempts/:id/answers        {sessionId,answers:[...],events:[...],activeMs?} → {savedAt, serverTime, deadlineAt}
+POST   /app/attempts/:id/late-answers   {sessionId, answers: {questionId: {answer, typedAt?}}} → {receivedAt, late, notKept};
+                                          answers that missed the deadline (T-V11.2, below)
 POST   /app/attempts/:id/events         standalone flush (sendBeacon path); takes activeMs? as a save does (F1)
 POST   /app/attempts/:id/audio-play     {questionId,sessionId?} → {plays, maxPlays}; 409 SESSION_SUPERSEDED | ATTEMPT_CLOSED | DEADLINE_PASSED
 POST   /app/attempts/:id/group-audio-play {recordingId, playId, sessionId} → the count of a recording a group shares
@@ -813,13 +818,18 @@ a body string, a body member name, a query parameter or a path segment (v0.83).
 
 **Notifications and email in R7.** Five kinds join the fourteen: `content.shared` (to each new recipient of a share sent with "Send a notification": the sharer, the kind, the name, the access and the message) and `test.published_by_collaborator` (to a test's owner when a Can-edit recipient publishes), neither with a switch; `message.received` (a staff member's, per direct thread, a colleague thread's too since F2, with `colleagueId` in its target and no class) and `message.from_teacher` (a student's, per thread or channel, with the class's name for an announcement), both under the `message.received` switch; and `summary.weekly`, the teacher's Monday summary of the week before, under its own switch, off in the app by default. A message item is one per reader per thread: while the thread stays unread each new message adds to its count, changes its excerpt and gives it a new id and `createdAt`, so a client must not key it by id across polls; it is marked read when the reader's pointer leaves nothing unread. Each switch's `email` sends that event's email, and a student's one switch covers both channels (DG-82). The emails are the flagged attempt (under flexible, one more for each quarter of an hour that writes a repeat, F1), the announced extension, the immediate result, the share, the change of teacher (to both teachers), the 15-minute submissions digest, the new message (ten minutes after it, only while the thread is unread, at most once per thread per 30 minutes), the due-soon reminders a day and an hour before the student's close, the teacher's closing warning, the after-close result for a graded paper, the weekly summary, and the AI assistant's three, which have no switch. An email names the sender and the class and links to the page on its recipient's host; it never carries a message body, a code, a password or a score, and it ends with a link to the recipient's notification settings. Times are in the centre's zone (`APP_TIMEZONE`). `NOTIFY_EMAIL_EVENTS` turns any event's email off for everyone. An address on the suppression list gets nothing (`receiveEmailEvents`).
 
+**Late answers** (T-V11.2, [`docs/plan/20-data-model.md`](Plan-20-Data-Model) §76). `sendLateAnswers` takes the answers a tab could not save before its paper's time ran out, from the session that holds the attempt, and keeps them in a table of their own that no mark, count or queue reads. A paper still open past its deadline is closed first, as the timer would have. `409` says why nothing was kept: `DEADLINE_NOT_REACHED {deadlineAt, serverTime}` when there is time left after all, because the deadline was extended meanwhile or the device's clock runs ahead; `ATTEMPT_CLOSED {questionIds}` for a paper handed in before its deadline, or that went on elsewhere and has ended there, naming the questions whose answer in the request is not the one that counts; `SESSION_SUPERSEDED` for one that went on elsewhere and is still open; `ATTEMPT_VOIDED`. The first answer to a question that arrives stands, so sending again changes nothing. An answer that is blank or equal to the one that counts is not kept, because nothing is missing. The reply names every other question of the request in one of two lists: `late` when this very answer is kept for the teacher and does not count, `notKept` when it neither counts nor is kept, because the device itself says it was typed after the deadline, another late answer to the question arrived first, or it does not fit the paper.
+
+The teacher's review carries `lateAnswers` by question: the answer, `receivedAt`, `lastHeardAt` (the last sign of the paper before its deadline that the server still holds: an answer saved, time reported, an integrity event, or the start) and `resultReleased` (whether the student could already read something of this paper's result when it arrived: the score of each question, the correct answers, the explanations, or a recording's transcript; a result that was out counts even if the assignment was opened again since), which are the server's own, and `typedAt`, which is the device's word. `acceptLateAnswers` puts the late answers of the questions it names in the place of the ones that count and marks them as at hand-in; a mark given by hand to an answer that is replaced goes with it, a graded paper that now holds an answer waiting for a mark goes back to being graded, and what was replaced stays in `replaced`. The audit entry `attempt.late_answers_accepted` holds the questions and the score before and after, never the student's words. The student's result carries `lateAnswer` on a question, with `accepted`. The teachers of the paper get one `attempt.late_answers` per attempt, in the app only. The data export (T-R5.15) holds `late_answers.csv` beside `answers.csv`.
+
 **Notifications in v1.1** (T-V11.4, T-V11.5, T-V11.14). Where the paragraphs above differ, this one holds.
 
 *The switches* are eleven, and each governs the kind of its name and the kinds beside it:
 
 | Switch | For | Also governs |
 |---|---|---|
-| `attempt.submitted`, `attempt.flagged`, `assignment.closing`, `summary.weekly` | a teacher | |
+| `attempt.submitted` | a teacher | `attempt.late_answers` (T-V11.2) |
+| `attempt.flagged`, `assignment.closing`, `summary.weekly` | a teacher | |
 | `content.shared` | a teacher | `content.transferred`, `test.published_by_collaborator`, `class.teacher_changed`, `session.changed_by_colleague` |
 | `assignment.opened` | a student | `assignment.extended`, `assignment.rescheduled`, `assignment.reopened`, `assignment.deleted`, `attempt.extended`, `course.assigned` |
 | `assignment.due_soon` | a student | `assignment.missed` |
@@ -828,7 +838,7 @@ a body string, a body member name, a query parameter or a path segment (v0.83).
 | `practice.reminder` | a student | |
 | `message.received` | both | `message.from_teacher` |
 
-`attempt.reset`, `attempt.voided`, `class.joined`, `class.enrolled`, `class.removed` and the three AI kinds have no switch. `session.changed` stops a student's email alone: the bell always has it. `practice.reminder` and `course.assigned` have no email. `join_codes.rotated` is gone from the contract, since nothing wrote it.
+`attempt.reset`, `attempt.voided`, `class.joined`, `class.enrolled`, `class.removed` and the three AI kinds have no switch. `session.changed` stops a student's email alone: the bell always has it. `practice.reminder`, `course.assigned` and `attempt.late_answers` have no email. `join_codes.rotated` is gone from the contract, since nothing wrote it.
 
 *Due-time items* are written for every account by the scheduler that sends the email, at the moment they fall due; reading the bell still writes what is missing. `assignment.opened` is emailed. A due-soon moment that is the moment the test opens is dropped. A reminder that waited for the daily email limit is checked again when it is sent, says the time that is left then, and is not sent for a test that closed meanwhile.
 

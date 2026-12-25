@@ -180,11 +180,53 @@ is one screen ("A cloze" below).
   behind is sent under the session that wrote it before the student is given a
   new session by "Tiếp tục làm bài" on Home or the intro. The server saves it
   if that session is still the attempt's. If it is refused with one of the
-  attempt's own codes (`SESSION_SUPERSEDED`, `DEADLINE_PASSED`,
-  `ATTEMPT_CLOSED`) or as a body that can never be accepted
-  (`VALIDATION_FAILED`), it is dropped: a superseded session must not overwrite
-  a newer session's answers. On any other failure the draft is kept and the
-  attempt is not resumed. Explicit sign-out clears the local cache, the sessions the tab holds included.
+  attempt's own codes for a paper whose time is up (`DEADLINE_PASSED`,
+  `ATTEMPT_CLOSED`), its answers are handed over as late (below). If it is
+  refused as superseded (`SESSION_SUPERSEDED`) or as a body that can never be
+  accepted (`VALIDATION_FAILED`), it is dropped: a superseded session must not
+  overwrite a newer session's answers. The student is told which answers a
+  superseded draft held (below). On any other failure the draft is kept
+  and the attempt is not resumed. Explicit sign-out clears the local cache, the sessions the tab holds included.
+- **Answers that miss the deadline** (T-V11.2). Nothing is typed into a paper
+  whose time is up on the tab's own reckoning of the server's clock, online or
+  not. Answers the server does not have by then stay on the device and go to it
+  as late (`sendLateAnswers`, §15): before the paper is handed in at its
+  deadline, at once when the server ended the paper earlier than the tab
+  expected, when the paper is opened again, on "Tiếp tục làm bài", and
+  whenever the student's app opens or the device is back online, and when the
+  time runs out while the student is on another page of the app. While the
+  server cannot be asked, the paper and the student's app both try again,
+  waiting longer each time up to a limit. Each answer carries the time this
+  device says it was typed.
+  - *The student reads* how many answers are still on the device, and not to
+    sign out before they are sent; then, by question number, which answers came
+    after the time ran out, do not count and can be read by the teacher, and
+    which were not kept at all. The first is a line under the header, the
+    second also on the submitted screen; the result page names the late ones,
+    which the server keeps, and not the ones that were not kept. Answers another
+    page of the app sent are told in a notice with a way to the paper. What is
+    to be told is kept until the paper could be read, or the student goes back
+    to another page, so a failed load does not lose it.
+  - *The server decides.* If the time is not up after all
+    (`DEADLINE_NOT_REACHED`), because the deadline moved later meanwhile or the
+    device's clock was set forward, the paper opens again on the server's
+    clock, which the refusal carries, and the answers are saved the ordinary
+    way. A lock the tab set by its own clock, while the server could not be
+    asked, is lifted once that clock says there is time left. A paper handed in
+    before its deadline takes none, and only the answers it was not handed in
+    with are named as not kept. A voided one takes none either, and the notice
+    of the void says so: nothing on it counts.
+  - *A paper that went on elsewhere.* Unsaved answers on the old tab or device
+    are not sent on. Whether the student typed them again is not known there,
+    so the page names them as answers that may not have been saved and asks the
+    student to check; the old tab still shows them, read-only. A paper opened
+    again under a newer session than the draft's says the same in a notice, by
+    question number, while the answers can still be checked. Once the paper has
+    ended there, the old tab is told that it is over, as for any paper handed in
+    before its deadline, with the answers that do not count.
+  - *Two tabs, one session.* A tab removes a draft only if it is the one it
+    wrote or took over itself. Two tabs that both type offline still write to
+    one place, and the later write stays.
 - **Held session.** A tab names the session it holds each time it reads an
   attempt. An in-progress paper taken over elsewhere is answered as
   `superseded`: it stays read-only after a reload or refetch, reads no local

@@ -34,6 +34,7 @@ v1.1, for the pilot with one class ([`docs/plan/82-after-v1.md`](Plan-82-After-V
 - T-V11.5 (Quizzivy/api#192) §8 §9 §13.3 §15 The notices that come with time are written for everyone, not only for the person who opens the app. A test that opens is emailed. Eleven switches instead of eight, and a notice opens the thing it is about. `join_codes.rotated` leaves the contract.
 - T-V11.14 (Quizzivy/api#193) §8 §9 §13.3 §15 A student is told when a test's dates move, when it is reopened or deleted, when they missed it, when they get more time, a reset or a voided attempt, when a mark changes, when a class gets a course and when a teacher adds them to a class or removes them. At most three notification emails a day reach a student; the rest come in one the next morning.
 - T-V11.8 (Quizzivy/api#187) §8 §11.1 §11.2 §11.3 §11.6 A recording may be 95 MB and 45 minutes. Its link lasts as long as it plays, a link renewed in the middle of a play neither stops it nor spends another, and the assignment wizard says when a test's recordings outlast its time limit.
+- T-V11.2 (Quizzivy/web#268) §8 §9 §13.3 §15 An answer typed offline that reaches the server after the paper's time ran out is kept beside the marks instead of being dropped. The student is told which questions it concerns, and a teacher who may grade reads the answer with its times and may let it count, which is audited.
 
 **Changes since v0.129**
 

@@ -204,6 +204,7 @@ the file it adds.
 | `00207_allow_long_listening_files.sql` | Audio of `media_assets` up to 45 minutes and 95 MiB, `NOT VALID` then validated; Down refuses while a longer or larger recording exists | T-V11.8, §73 |
 | `00208_create_class_session_notices.sql` | `class_session_notices`, `CASCADE` from the class, with its index and `updated_at` trigger | T-V11.4, §75 |
 | `00209_hold_email_for_the_digest.sql` | `email_outbox_held_by_check` admits `digest`; Down frees the held rows | T-V11.14, §75 |
+| `00210_create_attempt_late_answers.sql` | `attempt_late_answers`, `CASCADE` from the attempt, with its two indexes; no `DELETE` for the app role; Down drops it | T-V11.2, §76 |
 
 Notes on migration mechanics (§13.7):
 
