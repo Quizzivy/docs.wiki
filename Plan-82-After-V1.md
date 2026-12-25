@@ -104,6 +104,8 @@ staging, and no check on iPhone.
 | T-V11.16 (Quizzivy/infra#48) | Zalo: decide with numbers whether the centre writes to parents there | P2 | S then L | Thuong |
 | T-V11.17 (Quizzivy/api#194) | Notices for staff: work that finished, changes others made, and an Admin's own bell | P2 | L | Claude |
 
+**In production since v1.1.0 (2026-12-25):** T-V11.2, T-V11.4, T-V11.5, T-V11.8 and T-V11.14.
+
 **As built, first part (2026-12-24).** T-V11.4, T-V11.5, T-V11.14 and T-V11.8, the four that waited for
 no answer. The contract is Quizzivy/sdk#71 and the migrations are `00206` to `00209`
 ([20-data-model.md](Plan-20-Data-Model) §73 and §75); spec §11 and §15 say how they behave. What was

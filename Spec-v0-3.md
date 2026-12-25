@@ -23,12 +23,12 @@
 
 ## About this document
 
-**Version:** 1.0 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Version:** 1.1 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** the web app (the teacher's, the Admin's and the student's consoles), the landing site, the rules the Go server enforces for them, and the PostgreSQL data model. The API contract is `api/openapi.yaml`, published from `Quizzivy/sdk`; §15 says what its operations are for, and where the two differ the contract wins and §15 is corrected.
 
 **Changes since v1.0**
 
-v1.1, for the pilot with one class ([`docs/plan/82-after-v1.md`](Plan-82-After-V1)), as its tasks land.
+v1.1.0, the first five tasks for the pilot with one class ([`docs/plan/82-after-v1.md`](Plan-82-After-V1)).
 
 - T-V11.4 (Quizzivy/api#191) §8 §9 §13.3 §15 A teacher who moves, cancels, restores or adds a session, or changes a repeating one, chooses whether to tell the class and may add a short note. The class is told in the app at once and in one email ten minutes after the first change.
 - T-V11.5 (Quizzivy/api#192) §8 §9 §13.3 §15 The notices that come with time are written for everyone, not only for the person who opens the app. A test that opens is emailed. Eleven switches instead of eight, and a notice opens the thing it is about. `join_codes.rotated` leaves the contract.
