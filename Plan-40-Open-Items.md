@@ -967,7 +967,9 @@ design row first.
 
 ### O-R7.3 — Showing a suppressed address · design (DG-96)
 **Default (built):** T-R7.15 stops mail to an address that hard-bounced or complained and logs it by
-domain; no screen shows it, and a teacher cannot tell that a student's reminders no longer arrive.
+domain. Since T-OPS.3 (Quizzivy/infra#42) the Admin Overview counts the addresses whose newest message
+of the last seven days did not arrive, names the newest and opens its account; the account's own sheet
+still says nothing, and a teacher cannot tell that a student's reminders no longer arrive.
 An Admin lifts a suppression by changing the user's email, or an operator deletes the row
 (`DELETE FROM app.email_suppressions WHERE address = lower('<address>')`) once the address's owner
 asks for mail again; a complaint means they marked a message as spam. **Open:** `deck/proposals/R7 Email Status.dc.html` draws a
