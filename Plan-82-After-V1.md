@@ -177,6 +177,10 @@ are on Quizzivy/web#268. What was found while building:
 **In production since v1.2.0 (2026-12-25):** T-OPS.2 and T-OPS.3. How they work and what to do when a
 mail arrives is in Quizzivy/infra, `docs/vps.md` (*Logs*) and `docs/monitoring.md`.
 
+**In production since v1.2.1 (2026-12-26):** T-OPS.4. A background job or a request that panics is
+logged and the API goes on; a request's statement has 15 seconds and a background job's five minutes.
+Because the process no longer dies, the server's watch mails each place that panics.
+
 ### Decide before building
 
 | Task | What | Priority | Size | Next step |
