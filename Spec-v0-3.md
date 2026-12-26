@@ -26,6 +26,10 @@
 **Version:** 1.2 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** the web app (the teacher's, the Admin's and the student's consoles), the landing site, the rules the Go server enforces for them, and the PostgreSQL data model. The API contract is `api/openapi.yaml`, published from `Quizzivy/sdk`; §15 says what its operations are for, and where the two differ the contract wins and §15 is corrected.
 
+**Changes pending (after v1.2.1)**
+
+- Quizzivy/web#313 §5.2 §9 A sign-out removes only that student's unsent answers from the browser. Another student's stay until that student is back; past seven days they go when somebody else signs in or out there.
+
 **Changes since v1.1**
 
 v1.2.0, telling of what fails in silence ([`docs/plan/82-after-v1.md`](Plan-82-After-V1), *Running the service*).

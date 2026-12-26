@@ -186,7 +186,16 @@ is one screen ("A cloze" below).
   accepted (`VALIDATION_FAILED`), it is dropped: a superseded session must not
   overwrite a newer session's answers. The student is told which answers a
   superseded draft held (below). On any other failure the draft is kept
-  and the attempt is not resumed. Explicit sign-out clears the local cache, the sessions the tab holds included.
+  and the attempt is not resumed.
+- **A computer that students share** (Quizzivy/web#313). A sign-out removes that
+  student's own unsent answers and unconfirmed plays from the browser, and the
+  sessions the tab holds. What another student left stays until that student is
+  back, and no one else's page reads it. It does not stay for ever: when somebody
+  else signs in or out in that browser, the answers whose last one was typed seven
+  days ago or more are removed, and so are the plays of a paper whose time is up.
+  A student's own answers are never too old for that student: they are sent when
+  the student is back. A draft from before v1.1, which does not say when it was
+  typed, counts from its deadline.
 - **Answers that miss the deadline** (T-V11.2). Nothing is typed into a paper
   whose time is up on the tab's own reckoning of the server's clock, online or
   not. Answers the server does not have by then stay on the device and go to it

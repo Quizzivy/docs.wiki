@@ -37,8 +37,9 @@ A user may have both. Linking rule: a Google sign-in whose ID token carries `ema
       answered the sign-out, whatever it answered. A tab that holds that user
       goes to `/login` without `next`, says why, and removes what it wrote for
       that user in the browser; a tab that holds nobody or somebody else does
-      nothing. Text typed there and not saved goes with the page, as the drafts
-      on the computer do at any sign-out. A sign-out the server never answered (no connection) tells
+      nothing. Text typed there and not saved goes with the page, as that
+      user's drafts in the browser do at any sign-out. Another student's unsent
+      answers stay (§9). A sign-out the server never answered (no connection) tells
       nobody: the session is still alive, and a tab with a paper open may hold
       answers waiting to be sent. A tab reloaded, or restored by the browser,
       after the sign-out still offers `next`.

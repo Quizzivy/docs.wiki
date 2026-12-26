@@ -107,7 +107,8 @@ E2E 2 exercises the reload path end to end.
 **Residual.** Unconfirmed answers are now cached per student, attempt and session
 in localStorage, with expiry checked against server time on recovery. This closes
 the ordinary reload/debounce gap. Storage denial, device loss or an expired or
-superseded session can still prevent recovery. Explicit logout clears drafts;
+superseded session can still prevent recovery. Explicit logout clears that
+student's drafts, and since Quizzivy/web#313 no longer another student's;
 only the server confirms a save. Submission waits for in-flight saves and refuses
 to discard an unconfirmed edit after a network failure.
 
