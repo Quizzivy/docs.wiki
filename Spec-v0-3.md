@@ -29,6 +29,10 @@
 **Changes pending (after v1.2.1)**
 
 - Quizzivy/web#313 §5.2 §9 A sign-out removes only that student's unsent answers from the browser. Another student's stay until that student is back; past seven days they go when somebody else signs in or out there.
+- Quizzivy/api#209 §9 A mark counts only for the answer it was given to. When a late answer is accepted in its place first, the save is refused and the teacher's page reads the answer again, without the mark and with the comment they typed.
+- Quizzivy/sdk#70 §8 The activity log and the data export say "đề thi" for a test, as the rest of the app does.
+- Quizzivy/web#287 §8 A question's title in a list, an outline or a search result is plain text, without its Markdown marks.
+- Quizzivy/web#329 §8 In the grading queue a notice stays clear of the card's buttons. One of them asks for Save & next and used to lie on it.
 
 **Changes since v1.1**
 

@@ -1002,6 +1002,9 @@ CREATE TABLE app.attempt_late_answers (
   the device itself says was typed after the deadline.
 - **The first arrival stands.** The insert does nothing on a conflict, so a tab that sends again, or a second
   tab with an older draft, changes no row.
+- **Which answer a mark is for** (Quizzivy/api#209). An answer has no version column: it is version 1 as the
+  paper closed, and 2 once a row here has `accepted_at`, which nothing takes back. Accepting and marking
+  both lock the attempt first, so a mark reads the version that stands when it is written.
 - **Privileges.** `quizzivy_app` has no `DELETE`: a row goes only with its attempt. `quizzivy_maintenance`
   reads `attempt_id, question_id, payload` and updates `payload` and `replaced_payload`, for the retention
   sweep, which writes the marker of D-61 into the first and empties the second.

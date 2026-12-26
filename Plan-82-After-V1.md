@@ -140,9 +140,9 @@ are on Quizzivy/web#268. What was found while building:
   draft another tab of the same session was still to send; answers left on a tab that was taken over went
   without a word; a late answer that came second was called kept; and integrity events of a tab offline
   through the deadline were dropped. All are closed, each with a test.
-- Two things it found stay open, each with its own issue: a mark given on a page loaded before a late answer was
-  accepted lands on the new answer (Quizzivy/api#209), and signing out on a shared computer clears the
-  unsent answers of every student who used it (Quizzivy/web#313).
+- Two things it found stayed open in v1.1.0, each with its own issue, and v1.2.2 closes both: a mark given on a
+  page loaded before a late answer was accepted landed on the new answer (Quizzivy/api#209), and signing out
+  on a shared computer cleared the unsent answers of every student who used it (Quizzivy/web#313).
 - The teachers get one notice for each attempt, in the app only: without it nobody would open a paper
   that marked itself.
 
