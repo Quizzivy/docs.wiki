@@ -199,7 +199,7 @@ the import's saved profiles and its other gated controls, and telling an Admin t
 longer takes mail.
 
 The sweep of every screen (T-R11.15) left seven issues that are not part of v1.0: Quizzivy/web#284 to
-Quizzivy/web#289 and Quizzivy/sdk#70.
+Quizzivy/web#289 and Quizzivy/sdk#70. v1.2.2 closed two of them, Quizzivy/web#287 and Quizzivy/sdk#70.
 
 ## For the owner to answer first
 

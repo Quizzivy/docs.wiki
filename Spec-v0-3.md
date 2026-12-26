@@ -23,13 +23,15 @@
 
 ## About this document
 
-**Version:** 1.2 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
+**Version:** 1.3 · **Owner:** Thuong · **Audience:** AI coding agent + future contributors
 **Scope:** the web app (the teacher's, the Admin's and the student's consoles), the landing site, the rules the Go server enforces for them, and the PostgreSQL data model. The API contract is `api/openapi.yaml`, published from `Quizzivy/sdk`; §15 says what its operations are for, and where the two differ the contract wins and §15 is corrected.
 
-**Changes pending (after v1.2.1)**
+**Changes since v1.2**
+
+v1.2.2, marking beside late answers, and one name for a test.
 
 - Quizzivy/web#313 §5.2 §9 A sign-out removes only that student's unsent answers from the browser. Another student's stay until that student is back; past seven days they go when somebody else signs in or out there.
-- Quizzivy/api#209 §9 A mark counts only for the answer it was given to. When a late answer is accepted in its place first, the save is refused and the teacher's page reads the answer again, without the mark and with the comment they typed.
+- Quizzivy/api#209 §9 A mark counts only for the answer it was given to. When a late answer is accepted in its place first, the save is refused and the teacher's page reads the answer again, without the mark. The comment they typed stays, unless the late answer was given one already.
 - Quizzivy/sdk#70 §8 The activity log and the data export say "đề thi" for a test, as the rest of the app does.
 - Quizzivy/web#287 §8 A question's title in a list, an outline or a search result is plain text, without its Markdown marks.
 - Quizzivy/web#329 §8 In the grading queue a notice stays clear of the card's buttons. One of them asks for Save & next and used to lie on it.
